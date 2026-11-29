@@ -338,10 +338,13 @@ def web_calculator_add_to_cart_api(request, slug):
                 'error_code': 'product_id_not_found',
             }, status=500)
     except MogutaError as e:
+        # Технические детали — в лог, клиенту — понятный текст.
+        logger.warning('add-to-cart: ошибка Moguta API: %s', e)
+
         return JsonResponse({
             'success': False,
-            'error': f'Ошибка Moguta API: {e}',
-            'error_code': 'moguta_error',
+            'error': 'Не удалось добавить товар. Попробуйте ещё раз через минуту.',
+            'error_code': 'moguta_unavailable',
         }, status=502)
     except Exception as e:
         import traceback

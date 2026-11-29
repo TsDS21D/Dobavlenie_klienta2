@@ -15,6 +15,7 @@
 """
 
 import hashlib
+import os
 import time
 import json
 import logging
@@ -37,6 +38,22 @@ _local = threading.local()
 _pace_lock = threading.Lock()
 _last_request_at = 0.0
 MIN_REQUEST_INTERVAL = 0.5
+
+# Файл статистики сбоев — пригодится для обращения в поддержку хостинга.
+_FAILURE_LOG = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    'logs',
+    'moguta-failures.log',
+)
+
+
+def _log_failure(method: str, exc: Exception) -> None:
+    """Пишет строку о сбое в отдельный файл: время, метод, причина."""
+    try:
+        with open(_FAILURE_LOG, 'a', encoding='utf-8') as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{method}\t{exc}\n")
+    except OSError:
+        pass
 
 # Один одновременный запрос к Moguta API: меньше TLS-рукопожатий —
 # меньше шансов попасть в периодический сбой HTTPS на хостинге сайта.
@@ -214,6 +231,8 @@ class MogutaClient:
                         )
 
         if response is None:
+            _log_failure(method, last_exc)
+
             raise MogutaError(
                 f"Сетевая ошибка при обращении к Moguta API: {last_exc}"
             ) from last_exc
