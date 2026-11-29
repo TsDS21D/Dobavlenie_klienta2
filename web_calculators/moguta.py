@@ -38,6 +38,10 @@ _pace_lock = threading.Lock()
 _last_request_at = 0.0
 MIN_REQUEST_INTERVAL = 0.5
 
+# Один одновременный запрос к Moguta API: меньше TLS-рукопожатий —
+# меньше шансов попасть в периодический сбой HTTPS на хостинге сайта.
+_api_lock = threading.Lock()
+
 
 def _get_session() -> requests.Session:
     """Возвращает переиспользуемое HTTP-соединение для текущего потока."""
@@ -178,28 +182,36 @@ class MogutaClient:
         response = None
         last_exc = None
 
-        for attempt in range(1, 3):
-            try:
-                _pace_request()
-                response = _get_session().post(
-                    self.api_url,
-                    data=post_data,
-                    # 15 секунд на установку соединения (TLS иногда
-                    # отвечает медленно при нагрузке на хостинг сайта),
-                    # 30 секунд на чтение ответа.
-                    timeout=(15, self.timeout),
-                )
-                break
-            except requests.RequestException as exc:
-                last_exc = exc
+        # Попытки: сразу, через 3 с и через 8 с. Хостинг сайта иногда
+        # на несколько секунд перестаёт отвечать на TLS — третья попытка
+        # часто проходит. Одновременно выполняется только один запрос
+        # (см. _api_lock), чтобы не плодить рукопожатия.
+        retry_delays = (0, 3, 8)
 
-                if attempt < 2:
-                    logger.warning(
-                        "Moguta API: попытка %s из 2 не удалась (%s), повторяем через 2 с",
-                        attempt, exc,
+        with _api_lock:
+            for attempt in range(1, 4):
+                delay = retry_delays[attempt - 1]
+
+                if delay:
+                    time.sleep(delay)
+
+                try:
+                    _pace_request()
+                    response = _get_session().post(
+                        self.api_url,
+                        data=post_data,
+                        # 10 секунд на установку соединения, 30 — на ответ.
+                        timeout=(10, self.timeout),
                     )
-                    time.sleep(2)
-                    continue
+                    break
+                except requests.RequestException as exc:
+                    last_exc = exc
+
+                    if attempt < 3:
+                        logger.warning(
+                            "Moguta API: попытка %s из 3 не удалась (%s), повторяем",
+                            attempt, exc,
+                        )
 
         if response is None:
             raise MogutaError(
