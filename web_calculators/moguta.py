@@ -184,7 +184,10 @@ class MogutaClient:
                 response = _get_session().post(
                     self.api_url,
                     data=post_data,
-                    timeout=(5, self.timeout),
+                    # 15 секунд на установку соединения (TLS иногда
+                    # отвечает медленно при нагрузке на хостинг сайта),
+                    # 30 секунд на чтение ответа.
+                    timeout=(15, self.timeout),
                 )
                 break
             except requests.RequestException as exc:
