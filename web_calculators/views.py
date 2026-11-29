@@ -13,6 +13,9 @@ API-эндпоинты отдают JSON. Страница — обычный HT
 
 # ===== СТАНДАРТНЫЕ ИМПОРТЫ =====
 import json                                       # Разбор JSON тела запроса
+import time                                       # ВРЕМЕННАЯ ДИАГНОСТИКА: замер шагов
+import logging                                    # ВРЕМЕННАЯ ДИАГНОСТИКА: лог шагов
+logger = logging.getLogger(__name__)              # ВРЕМЕННАЯ ДИАГНОСТИКА
 from django.http import JsonResponse              # JSON-ответ
 from django.shortcuts import render, get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
@@ -308,14 +311,25 @@ def web_calculator_add_to_cart_api(request, slug):
     # ===== 4. Создаём товар в Moguta через API =====
     try:
         client = get_client()
+
+        # ВРЕМЕННАЯ ДИАГНОСТИКА: замер каждого вызова Moguta API.
+        _t = time.time()
+
         # Первый вызов — создаёт товар.
         client.import_product(product_data)
+        logger.warning('add-to-cart: import#1 %.2f s', time.time() - _t)
+
+        _t = time.time()
         # Второй вызов — Moguta идёт в ветку «обновление» и корректно
         # привязывает значения характеристик (createProductStringProp
         # работает только в этой ветке).
         client.import_product(product_data)
+        logger.warning('add-to-cart: import#2 %.2f s', time.time() - _t)
+
+        _t = time.time()
         # importProduct не возвращает id — получаем его отдельным запросом.
         created = client.get_product_by_code(product_data['code'])
+        logger.warning('add-to-cart: get-id %.2f s', time.time() - _t)
         product_id = created.get('id') if created else None
         if not product_id:
             return JsonResponse({
