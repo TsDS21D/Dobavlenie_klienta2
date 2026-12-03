@@ -1266,6 +1266,43 @@ def api_site_update_delivery(request):
         phone=payload.get('phone') or '',
     )
 
+
+    # ===== Пересчитываем срок доставки от текущей готовности =====
+    from sroki.models import TermSettings
+    from sroki.services import next_working_day
+
+    settings_obj = TermSettings.load()
+    has_delivery = bool(
+        web_order.delivery_cost and float(web_order.delivery_cost) > 0
+    )
+
+    if has_delivery:
+        if web_order.ready_datetime:
+            web_order.delivery_date = next_working_day(
+                web_order.ready_datetime.date()
+            )
+        web_order.delivery_window_from = settings_obj.delivery_from
+        web_order.delivery_window_to = settings_obj.delivery_to
+    else:
+        web_order.delivery_date = None
+        web_order.delivery_window_from = None
+        web_order.delivery_window_to = None
+        web_order.delivery_name = 'Самовывоз'
+
+    web_order.terms_source = 'site'
+    web_order.terms_updated_at = timezone.now()
+
+    web_order.save(update_fields=[
+        'delivery_name',
+        'delivery_date',
+        'delivery_window_from',
+        'delivery_window_to',
+        'terms_source',
+        'terms_updated_at',
+    ])
+
+
+
     # ===== Оповещаем открытые вкладки =====
     # Тип события отдельный: в уведомлении будет «изменил доставку»,
     # а не общее «изменил заказ». Имя — «Клиент»: запрос идёт с сайта,
@@ -1287,12 +1324,15 @@ def api_site_update_delivery(request):
             actor_name='Клиент',
         )
 
+    from .services import build_site_terms_payload
+
     return JsonResponse({
         'success': True,
         'web_order_id': web_order.id,
         'order_number': web_order.moguta_order_number or '',
         'order_id': order.id if order is not None else None,
         'delivery_cost': str(web_order.delivery_cost),
+        'terms': build_site_terms_payload(web_order),
     })
 
 
