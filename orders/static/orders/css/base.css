@@ -448,3 +448,8 @@ a.nav-btn {
 .order-confirm-btn--yes:hover {
     background: #0a6e51;
 }
+
+/* Строка «окно доставки» скрывается, когда доставки нет. */
+.list-orders-terms-row.hidden {
+    display: none !important;
+}
