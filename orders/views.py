@@ -2499,6 +2499,19 @@ def api_add_tovar_to_order(request):
                 'delivery_confirmed',
             ])
 
+
+            # Сообщаем сайту: в ЛК должна появиться доставка и срок доставки.
+            try:
+                from web_orders.services import notify_site_delivery
+
+                notify_site_delivery(
+                    web_order,
+                    web_order.delivery_cost,
+                    approved=True,
+                )
+            except Exception:
+                pass
+
     _send_order_event('updated', order, request)
 
     return JsonResponse({
