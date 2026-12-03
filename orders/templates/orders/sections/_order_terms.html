@@ -2,8 +2,8 @@
 Строка «Сроки» внутри блока доставки.
 Ожидает переменную order.
 {% endcomment %}
-{% if order.is_delivery %}
-<div class="list-orders-terms-row" data-url="{% url 'orders:api_order_terms' order.id %}">
+<div class="list-orders-terms-row {% if not order.is_delivery %}hidden{% endif %}"
+     data-url="{% url 'orders:api_order_terms' order.id %}">
     <span class="list-orders-terms-label">окно доставки</span>
 
     <input type="number" min="0" max="23"
@@ -29,4 +29,3 @@
         Пересчитать
     </button>
 </div>
-{% endif %}

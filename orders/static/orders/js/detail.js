@@ -220,6 +220,13 @@
             dateInput.value = data.delivery_date || '';
         }
 
+
+        // Строка «окно доставки» показывается только при доставке.
+        const termsRow = card.querySelector('.list-orders-terms-row');
+        if (termsRow) {
+            termsRow.classList.toggle('hidden', !isDelivery);
+        }
+
         const from = card.querySelector('[data-terms-field="from"]');
         const to = card.querySelector('[data-terms-field="to"]');
         if (from) from.value = data.delivery_from || '';
