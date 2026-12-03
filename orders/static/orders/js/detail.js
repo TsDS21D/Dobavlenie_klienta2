@@ -212,6 +212,14 @@
         const details = card.querySelector('#delivery-details-' + orderId);
         if (details) details.classList.toggle('hidden', !isDelivery);
 
+        // Дата доставки, которую поставила ИС.
+        const dateInput = card.querySelector(
+            '#delivery-details-' + orderId + ' [data-field="delivery_date"]'
+        );
+        if (dateInput) {
+            dateInput.value = data.delivery_date || '';
+        }
+
         const from = card.querySelector('[data-terms-field="from"]');
         const to = card.querySelector('[data-terms-field="to"]');
         if (from) from.value = data.delivery_from || '';
