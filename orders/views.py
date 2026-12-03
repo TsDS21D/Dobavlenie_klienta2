@@ -2646,13 +2646,41 @@ def api_delete_order_tovar(request, tovar_id):
     # Об этом надо сказать сайту, иначе в ЛК клиента она останется.
     if order_tovar.name == 'Доставка':
         order.is_delivery = False
-        order.save(update_fields=['is_delivery'])
+        order.delivery_date = None
+        order.delivery_window_from = None
+        order.delivery_window_to = None
+
+        order.save(update_fields=[
+            'is_delivery',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'updated_at',
+        ])
+
+        # Заявка — источник данных для сайта: у неё тоже убираем доставку.
+        web_order = getattr(order, 'web_order', None)
+
+        if web_order is not None:
+            web_order.delivery_name = 'Самовывоз'
+            web_order.delivery_cost = Decimal('0.00')
+            web_order.delivery_date = None
+            web_order.delivery_window_from = None
+            web_order.delivery_window_to = None
+
+            web_order.save(update_fields=[
+                'delivery_name',
+                'delivery_cost',
+                'delivery_date',
+                'delivery_window_from',
+                'delivery_window_to',
+            ])
 
         from web_orders.services import notify_site_delivery
 
         # Доставки больше нет: цена 0 и флаг подтверждения снимаем.
         notify_site_delivery(
-            order.web_order,
+            web_order,
             Decimal('0.00'),
             approved=False,
         )
