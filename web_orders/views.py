@@ -1277,12 +1277,18 @@ def api_site_update_delivery(request):
     )
 
     if has_delivery:
-        if web_order.ready_datetime:
+        # Дату и окно, которые менеджер поставил вручную, не затираем.
+        # Считаем заново только если их ещё нет.
+        if not web_order.delivery_date and web_order.ready_datetime:
             web_order.delivery_date = next_working_day(
                 web_order.ready_datetime.date()
             )
-        web_order.delivery_window_from = settings_obj.delivery_from
-        web_order.delivery_window_to = settings_obj.delivery_to
+
+        if not web_order.delivery_window_from:
+            web_order.delivery_window_from = settings_obj.delivery_from
+
+        if not web_order.delivery_window_to:
+            web_order.delivery_window_to = settings_obj.delivery_to
     else:
         web_order.delivery_date = None
         web_order.delivery_window_from = None
