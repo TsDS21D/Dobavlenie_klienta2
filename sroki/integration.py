@@ -66,6 +66,19 @@ def sync_terms_to_web_order(order) -> None:
     web_order.terms_source = order.terms_source
     web_order.terms_updated_at = order.terms_updated_at
 
+    # Доставка определяется заказом, а не старым полем заявки:
+    # если позиции «Доставка» нет — на сайте должен быть самовывоз.
+    delivery_tovar = order.tovary.filter(
+        name='Доставка', is_deleted=False
+    ).first()
+
+    if order.is_delivery and delivery_tovar is not None:
+        web_order.delivery_name = 'Доставка'
+        web_order.delivery_cost = delivery_tovar.price
+    else:
+        web_order.delivery_name = 'Самовывоз'
+        web_order.delivery_cost = Decimal('0.00')
+
     web_order.save(update_fields=[
         'ready_datetime',
         'ready_days',
@@ -77,6 +90,8 @@ def sync_terms_to_web_order(order) -> None:
         'delivery_window_to',
         'terms_source',
         'terms_updated_at',
+        'delivery_name',
+        'delivery_cost',
     ])
 
 

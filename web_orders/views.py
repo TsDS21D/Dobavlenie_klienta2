@@ -3073,3 +3073,68 @@ def api_web_order_terms(request, order_id):
         'delivery_to': web_order.delivery_window_to,
         'terms_source': web_order.terms_source,
     })
+
+
+# ============================================================================
+# РАСЧЁТ СРОКА ДЛЯ КОРЗИНЫ САЙТА
+# ============================================================================
+
+@csrf_exempt
+@require_POST
+def api_terms_quote(request):
+    """
+    Считает предварительный срок по сумме корзины.
+
+    POST /web-orders/api/terms/quote/
+    Заголовок X-Beauty-Secret — как у остальных вызовов сайта.
+    Тело JSON:
+        {"amount": "5315.00", "is_delivery": true}
+
+    Возвращает:
+        ready_at, ready_date, delivery_date, delivery_from, delivery_to, days.
+
+    Ничего не сохраняет — это только расчёт для корзины.
+    """
+    import hmac as _hmac
+
+    from sroki.services import compute_terms
+
+    expected_secret = getattr(settings, 'BUKVA_API_SECRET', '')
+    provided_secret = request.headers.get('X-Beauty-Secret', '')
+
+    if not expected_secret or not _hmac.compare_digest(
+        str(provided_secret), str(expected_secret)
+    ):
+        return JsonResponse(
+            {'success': False, 'error': 'unauthorized'},
+            status=403,
+        )
+
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'error': 'Некорректный JSON'}, status=400)
+
+    try:
+        amount = Decimal(str(data.get('amount') or '0'))
+    except (InvalidOperation, TypeError, ValueError):
+        return JsonResponse({'success': False, 'error': 'Некорректная сумма'}, status=400)
+
+    terms = compute_terms(
+        amount,
+        moment=timezone.now(),
+        is_delivery=bool(data.get('is_delivery')),
+    )
+
+    return JsonResponse({
+        'success': True,
+        'ready_at': terms['ready_at'].isoformat(),
+        'ready_date': terms['ready_date'].isoformat(),
+        'ready_hour': terms['ready_hour'],
+        'delivery_date': (
+            terms['delivery_date'].isoformat() if terms['delivery_date'] else None
+        ),
+        'delivery_from': terms['delivery_from'],
+        'delivery_to': terms['delivery_to'],
+        'days': terms['days'],
+    })

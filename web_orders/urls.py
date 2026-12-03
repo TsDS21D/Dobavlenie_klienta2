@@ -213,6 +213,14 @@ urlpatterns = [
         name='api_site_upload_file',
     ),
 
+    # POST /web-orders/api/terms/quote/
+    # Расчёт срока для корзины сайта (ничего не сохраняет).
+    path(
+        'api/terms/quote/',
+        views.api_terms_quote,
+        name='api_terms_quote',
+    ),
+
 
     # POST /web-orders/api/receive/
     # Принимает JSON с данными заказа от Moguta (bukva-a.ru).
