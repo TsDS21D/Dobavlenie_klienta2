@@ -79,6 +79,20 @@ def sync_terms_to_web_order(order) -> None:
         'terms_updated_at',
     ])
 
+
+    # Сообщаем сайту: в ЛК клиента должен появиться новый срок.
+    try:
+        from web_orders.services import notify_site_delivery
+
+        notify_site_delivery(
+            web_order,
+            getattr(web_order, 'delivery_cost', 0) or 0,
+            approved=bool(web_order.delivery_confirmed),
+        )
+    except Exception:
+        # Сайт может быть недоступен — срок в ИС уже сохранён.
+        pass
+
 def apply_terms_to_order(order, moment=None, source='payment', force=False):
     """
     Пересчитывает срок заказа по текущим правилам и сохраняет.

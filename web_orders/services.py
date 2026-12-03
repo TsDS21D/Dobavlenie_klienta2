@@ -191,6 +191,31 @@ def order_delivery_cost(order):
     return tovar.price or Decimal('0.00')
 
 
+def build_site_terms_payload(web_order):
+    """
+    Сроки заявки в виде, который понимает сайт.
+    Сайт сохраняет их в mg_beauty_terms и показывает в ЛК.
+    """
+    return {
+        'ready_at': (
+            web_order.ready_datetime.isoformat()
+            if web_order.ready_datetime else None
+        ),
+        'ready_date': (
+            web_order.ready_datetime.date().isoformat()
+            if web_order.ready_datetime else None
+        ),
+        'ready_days': web_order.ready_days,
+        'delivery_date': (
+            web_order.delivery_date.isoformat()
+            if web_order.delivery_date else None
+        ),
+        'delivery_from': web_order.delivery_window_from,
+        'delivery_to': web_order.delivery_window_to,
+        'confirmed': bool(web_order.ready_confirmed),
+        'source': web_order.terms_source or '',
+    }
+
 def notify_site_delivery(web_order, delivery_cost, approved=False):
     """
     Передаёт на сайт актуальную доставку заказа: стоимость, отмену и признак
@@ -240,6 +265,8 @@ def notify_site_delivery(web_order, delivery_cost, approved=False):
         # Флаг «Доставка согласована»: именно он убирает в ЛК пометку
         # «(предварительно, если доставка в пределах МКАД)».
         'delivery_approved': bool(approved),
+        # Сроки изготовления и доставки — сайт сохранит их в mg_beauty_terms.
+        'terms': build_site_terms_payload(web_order),
     }).encode('utf-8')
 
     request = urllib.request.Request(

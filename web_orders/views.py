@@ -3033,6 +3033,19 @@ def api_web_order_terms(request, order_id):
         'terms_updated_at',
     ])
 
+
+    # Передаём срок на сайт, чтобы клиент увидел его в личном кабинете.
+    try:
+        from .services import notify_site_delivery
+
+        notify_site_delivery(
+            web_order,
+            web_order.delivery_cost or 0,
+            approved=bool(web_order.delivery_confirmed),
+        )
+    except Exception:
+        pass
+
     old_value = old_ready.strftime('%d.%m.%Y %H:%M') if old_ready else ''
     new_value = (
         web_order.ready_datetime.strftime('%d.%m.%Y %H:%M')
