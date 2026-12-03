@@ -1302,6 +1302,22 @@ def api_site_update_delivery(request):
     ])
 
 
+    # Тот же срок — в сам заказ, иначе в карточке /orders/ поля пустые.
+    if order is not None:
+        order.is_delivery = has_delivery
+        order.delivery_date = web_order.delivery_date
+        order.delivery_window_from = web_order.delivery_window_from
+        order.delivery_window_to = web_order.delivery_window_to
+
+        order.save(update_fields=[
+            'is_delivery',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'updated_at',
+        ])
+
+
 
     # ===== Оповещаем открытые вкладки =====
     # Тип события отдельный: в уведомлении будет «изменил доставку»,
