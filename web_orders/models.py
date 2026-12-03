@@ -169,6 +169,75 @@ class WebOrder(models.Model):
         decimal_places=2,
         default=Decimal('0.00'),
     )
+
+    # ===== СРОКИ ИЗГОТОВЛЕНИЯ И ДОСТАВКИ =====
+    # Считаются приложением sroki: сумма изделий → уровень → рабочие дни.
+    # Предварительный срок пересчитывается по оплате; менеджер может
+    # изменить его вручную и подтвердить кнопкой «Обновить срок».
+    ready_datetime = models.DateTimeField(
+        verbose_name='Дата и время готовности',
+        null=True,
+        blank=True,
+    )
+    ready_days = models.PositiveSmallIntegerField(
+        verbose_name='Рабочих дней',
+        null=True,
+        blank=True,
+    )
+    ready_confirmed = models.BooleanField(
+        verbose_name='Срок подтверждён менеджером',
+        default=False,
+    )
+    ready_confirmed_at = models.DateTimeField(
+        verbose_name='Когда подтверждён',
+        null=True,
+        blank=True,
+    )
+    ready_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name='Кто подтвердил',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='web_orders_confirmed_terms',
+    )
+
+    delivery_date = models.DateField(
+        verbose_name='Дата доставки',
+        null=True,
+        blank=True,
+    )
+    delivery_window_from = models.PositiveSmallIntegerField(
+        verbose_name='Доставка с (час)',
+        null=True,
+        blank=True,
+    )
+    delivery_window_to = models.PositiveSmallIntegerField(
+        verbose_name='Доставка до (час)',
+        null=True,
+        blank=True,
+    )
+
+    # Откуда взялся текущий срок: расчёт при оформлении, пересчёт по оплате,
+    # действие менеджера или ручное изменение.
+    terms_source = models.CharField(
+        verbose_name='Источник срока',
+        max_length=20,
+        blank=True,
+        default='',
+        choices=[
+            ('site', 'Расчёт при оформлении'),
+            ('payment', 'Пересчёт по оплате'),
+            ('manager', 'Действие менеджера'),
+            ('manual', 'Изменено вручную'),
+        ],
+    )
+    terms_updated_at = models.DateTimeField(
+        verbose_name='Когда срок обновлён',
+        null=True,
+        blank=True,
+    )
+
     payment_name = models.CharField(
         verbose_name='Способ оплаты',
         max_length=255,

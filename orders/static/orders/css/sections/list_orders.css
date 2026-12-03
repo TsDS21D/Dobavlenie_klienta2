@@ -3284,3 +3284,59 @@ select.list-orders-payment-select {
     border-color: #f5c6c6;
     color: #a03a35;
 }
+/* ==================== ПОЛЕ ПРАВКИ ЦЕНЫ И КОЛИЧЕСТВА ==================== */
+
+.list-orders-tovar-inline-input {
+    display: inline-block;
+    vertical-align: middle;
+    padding: 0 0.3rem;
+    border: 1.5px solid #0B8661;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    color: #333333;
+    outline: none;
+    box-sizing: border-box;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(11, 134, 97, 0.12);
+}
+
+/* ==================== РОВНЫЕ КОЛОНКИ В СТРОКЕ ТОВАРА ==================== */
+
+.list-orders-tovar-item {
+    display: grid;
+    grid-template-columns: 26px 140px 58px 92px 92px 92px 24px;
+    width: max-content;
+    max-width: 100%;
+    align-items: center;
+    column-gap: 8px;
+}
+
+.list-orders-tovar-item > * {
+    margin: 0;
+}
+
+.list-orders-tovar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.list-orders-tovar-qty,
+.list-orders-tovar-price,
+.list-orders-tovar-discount,
+.list-orders-tovar-total {
+    white-space: nowrap;
+}
+
+.list-orders-tovar-discount {
+    text-align: left;
+}
+
+.list-orders-tovar-total {
+    text-align: right;
+}
+
+.list-orders-tovar-delete-btn {
+    justify-self: center;
+}

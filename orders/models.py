@@ -417,6 +417,62 @@ class Order(models.Model):
         help_text='По умолчанию — 15:00 следующего рабочего дня'
     )
 
+    # ===== СРОКИ: ПРАВИЛА И ПОДТВЕРЖДЕНИЕ =====
+    # Поля заполняет приложение sroki при приёме заявки с сайта.
+    # Для заказов, созданных вручную, работают прежние правила
+    # (следующий рабочий день, 15:00), новые поля остаются пустыми.
+    ready_days = models.PositiveSmallIntegerField(
+        verbose_name='Рабочих дней',
+        null=True,
+        blank=True,
+    )
+    ready_confirmed = models.BooleanField(
+        verbose_name='Срок подтверждён менеджером',
+        default=True,
+    )
+    ready_confirmed_at = models.DateTimeField(
+        verbose_name='Когда подтверждён',
+        null=True,
+        blank=True,
+    )
+    ready_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name='Кто подтвердил',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='orders_confirmed_terms',
+    )
+
+    delivery_window_from = models.PositiveSmallIntegerField(
+        verbose_name='Доставка с (час)',
+        null=True,
+        blank=True,
+    )
+    delivery_window_to = models.PositiveSmallIntegerField(
+        verbose_name='Доставка до (час)',
+        null=True,
+        blank=True,
+    )
+
+    terms_source = models.CharField(
+        verbose_name='Источник срока',
+        max_length=20,
+        blank=True,
+        default='',
+        choices=[
+            ('site', 'Расчёт при оформлении'),
+            ('payment', 'Пересчёт по оплате'),
+            ('manager', 'Действие менеджера'),
+            ('manual', 'Изменено вручную'),
+        ],
+    )
+    terms_updated_at = models.DateTimeField(
+        verbose_name='Когда срок обновлён',
+        null=True,
+        blank=True,
+    )
+
 
     # Свободный комментарий к заказу (необязательный).
     comment = models.TextField(

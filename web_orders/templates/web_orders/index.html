@@ -396,6 +396,57 @@
                                         {% endif %}
                                     </div>
 
+                                    {% comment %} ===== СРОКИ ИЗГОТОВЛЕНИЯ И ДОСТАВКИ =====
+                                       Считаются приложением sroki. Поля сохраняются
+                                       при уходе из поля или по Enter. {% endcomment %}
+                                    <div class="web-orders-delivery-block web-orders-terms-block"
+                                         data-url="{% url 'web_orders:api_web_order_terms' order.id %}">
+                                        <div class="web-orders-billing-title">Сроки</div>
+
+                                        <div class="web-orders-billing-row">
+                                            <span class="web-orders-billing-label">Готовность</span>
+                                            <span class="web-orders-term-ready{% if not order.ready_confirmed %} web-orders-term-ready--unconfirmed{% endif %}"
+                                                  title="Клик — подтвердить срок, двойной клик — изменить"
+                                                  data-ready="{{ order.ready_datetime|date:'Y-m-d\TH:i' }}">
+                                                {{ order.ready_datetime|date:"d.m.Y H:i" }}
+                                            </span>
+                                        </div>
+
+                                        {% if not order.is_pickup %}
+                                            <div class="web-orders-billing-row">
+                                                <span class="web-orders-billing-label">Доставка</span>
+                                                <span class="web-orders-meta-value">
+                                                    <input type="date"
+                                                           class="web-orders-terms-input web-orders-terms-input--date"
+                                                           data-terms-field="delivery"
+                                                           value="{{ order.delivery_date|date:'Y-m-d' }}">
+
+                                                    <input type="number" min="0" max="23"
+                                                           class="web-orders-terms-input web-orders-terms-input--hour"
+                                                           data-terms-field="from"
+                                                           value="{{ order.delivery_window_from|default_if_none:'' }}"
+                                                           aria-label="Доставка с">
+
+                                                    <span class="web-orders-terms-dash">–</span>
+
+                                                    <input type="number" min="0" max="23"
+                                                           class="web-orders-terms-input web-orders-terms-input--hour"
+                                                           data-terms-field="to"
+                                                           value="{{ order.delivery_window_to|default_if_none:'' }}"
+                                                           aria-label="Доставка до">
+                                                </span>
+                                            </div>
+                                        {% endif %}
+
+                                        <div class="web-orders-terms-actions">
+                                            <button type="button"
+                                                    class="web-orders-btn"
+                                                    data-terms-action="recompute">
+                                                Пересчитать
+                                            </button>
+                                        </div>
+                                    </div>
+
 
                                     {% if order.comment %}
                                         <div class="web-orders-meta-row">

@@ -1,0 +1,64 @@
+{% extends "sroki/base.html" %}
+{% load l10n %}
+
+{% block title %}Сроки — уровни{% endblock %}
+
+{% block content %}
+
+{% csrf_token %}
+
+<h1>Сроки</h1>
+
+<div class="sroki-tabs">
+    <a href="{% url 'sroki:index' %}" class="sroki-tab">Календарь</a>
+    <a href="{% url 'sroki:tiers' %}" class="sroki-tab is-active">Уровни сроков</a>
+    <a href="{% url 'sroki:settings' %}" class="sroki-tab">Настройки</a>
+</div>
+
+<h2>Уровни сроков</h2>
+
+<p class="sroki-hint" style="margin-top: 0; margin-bottom: 1rem;">
+    Двойной клик по значению — редактирование. Последняя строка — «свыше»:
+    сумма пустая. Сумма считается по изделиям, без доставки, после скидок.
+</p>
+
+<div class="sroki-table-wrap">
+    <table class="sroki-table" id="tiers-table">
+        <thead>
+            <tr>
+                <th style="width: 45%;">Сумма изделий до, ₽</th>
+                <th style="width: 50%;">Рабочих дней</th>
+                <th class="col-actions"></th>
+            </tr>
+        </thead>
+        <tbody id="tiers-body">
+            {% for tier in tiers %}
+                <tr>
+                    <td class="sroki-editable" data-field="max_amount">
+                        <span class="sroki-cell-value">{% if tier.max_amount %}{{ tier.max_amount|unlocalize }}{% endif %}</span>
+                    </td>
+                    <td class="sroki-editable" data-field="days">
+                        <span class="sroki-cell-value">{{ tier.days }}</span>
+                    </td>
+                    <td class="col-actions">
+                        <button type="button" class="sroki-btn-delete js-remove-row"
+                                title="Удалить" aria-label="Удалить">×</button>
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div style="display: flex; gap: 10px; margin-top: 1rem; flex-wrap: wrap;">
+    <button type="button" class="sroki-btn sroki-btn--ghost" id="tiers-add-row">Добавить строку</button>
+</div>
+
+<div id="sroki-toasts" class="sroki-toasts"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+    {% load static %}
+    <script src="{% static 'sroki/js/tiers.js' %}"></script>
+{% endblock %}

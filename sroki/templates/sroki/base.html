@@ -1,0 +1,30 @@
+<!--
+base.html для приложения sroki
+Базовый шаблон страниц «Сроки». Навигация — общая панель приложений.
+-->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Сроки{% endblock %} - Система типографии</title>
+    {% load static %}
+    <link rel="icon" href="{% static 'counter/img/favicon.ico' %}" type="image/x-icon">
+    <!-- Базовые стили канона (фон, контейнер, заголовки, панель приложений) -->
+    <link rel="stylesheet" href="{% static 'proschety/css/base.css' %}">
+
+    <!-- Стили приложения «Сроки» -->
+    <link rel="stylesheet" href="{% static 'sroki/css/index.css' %}">
+
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% include "counter/app_panels.html" with active_app=active_app|default:"sroki" %}
+
+    <div class="container">
+        {% block content %}{% endblock %}
+    </div>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

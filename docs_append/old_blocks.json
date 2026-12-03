@@ -1,0 +1,5678 @@
+[
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ГЛОБАЛЬНАЯ ДОКУМЕНТАЦИЯ ПРОЕКТА"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ИС beauty-print.ru  +  сайт bukva-a.ru  +  интеграция"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Версия от 16.11.2026 (объединённая и дополненная)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Документ объединяет две ранее существовавшие документации — по информационной системе (beauty-print.ru) и по сайту типографии (bukva-a.ru) — и добавляет описание интеграции между ними в том состоянии, в котором она находится после работ 15–16 ноября 2026 года. В конце документа отдельным разделом собрано всё, что в исходных документах отсутствовало или было описано неверно."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Документ рассчитан на разработчика (человека или ИИ), который подключается к проекту с нуля и должен быстро понять: где что лежит, почему сделано именно так и что ещё не сделано."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 0. Правила работы с проектом"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "0.1. Роль и стиль работы"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Роль: Senior Python/Django/JS разработчик."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Стиль: одно действие за раз (сначала диагностика, потом правка). Одна команда / один файл / одна правка — затем подтверждение заказчика."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Запрет на лишнее: нельзя делать то, чего нет в задании, и добавлять функции «от себя». Если что-то непонятно — спросить, а не додумывать."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Расширенный регламент — в главе 14. Там же четыре обязательных правила правки шаблонов (актуальная версия файла, перечень блоков до и после замены, уникальные якоря, проверка парности тегов)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Отдельно: секреты и служебная диагностика не выводятся в HTML — только в лог; временные диагностические поля удаляются сразу после настройки."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "0.2. Строгие ограничения (безопасность)"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Ядро calculator/: логику приложения, особенно математику цен, трогать нельзя без отдельного согласования. Данные оттуда получаем только чтением или через существующие API."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Деплой: git add / commit / push и makemigrations выполняются ТОЛЬКО локально на Windows. На сервер код попадает исключительно через git pull origin main."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "На сервере запрещено: makemigrations, редактирование файлов вручную, git add/commit/push."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "0.3. Правила фронтенда"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Чистый (Vanilla) JS без React/Vue и подобных фреймворков. HTML + CSS."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Новые страницы используют свои уникальные ID элементов — нельзя копировать ID из старого калькулятора."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В HTML-комментариях запрещено писать Django-теги {% ... %} — Django попытается их распарсить. Для комментариев с тегами использовать {% comment %} … {% endcomment %}."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "После правок CSS/JS/шаблонов — collectstatic --noinput и жёсткое обновление Ctrl+F5."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "После правок views.py / models.py / asgi.py / settings.py — перезапуск daphne-beauty."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ВНИМАНИЕ. Отдельное правило, выведенное из практики: комментарий {# … #} в Django-шаблоне работает ТОЛЬКО в одну строку. Многострочный {# … #} не считается комментарием и выводится на страницу как текст. Для многострочных пояснений — только {% comment %} … {% endcomment %}."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "0.4. Обозначения"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ИС — информационная система типографии, Django-проект на beauty-print.ru."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Сайт — интернет-магазин на Moguta.CMS, bukva-a.ru."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Заявка — запись в ИС (web_orders.WebOrder), полученная с сайта."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Заказ — производственный заказ в ИС (orders.Order)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 1. Общая архитектура"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "1.1. ИС beauty-print.ru — стек"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Компонент",
+    "Значение"
+   ],
+   [
+    "Язык / фреймворк",
+    "Python 3.12 + Django 4.2"
+   ],
+   [
+    "База данных",
+    "PostgreSQL (в бэкапах DjangoJSONEncoder для Decimal)"
+   ],
+   [
+    "Асинхронность",
+    "Django Channels (WebSockets) — реактивность интерфейса"
+   ],
+   [
+    "ASGI-сервер",
+    "Daphne, systemd-юнит daphne-beauty.service"
+   ],
+   [
+    "Библиотеки",
+    "mptt (деревья категорий), nested_admin (админка шаблонов)"
+   ],
+   [
+    "Разработка",
+    "Windows, C:\\My_Project\\09.10.2026, venv, daphne -p 5000"
+   ],
+   [
+    "Прод",
+    "Linux, beauty-print.ru, IP 178.250.242.96"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "1.2. Сайт bukva-a.ru — стек"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Компонент",
+    "Значение"
+   ],
+   [
+    "CMS",
+    "Moguta.CMS (PHP, MVC)"
+   ],
+   [
+    "Шаблон",
+    "mg-elegant"
+   ],
+   [
+    "Хостинг",
+    "Majordomo (файлы через FTP/файловый менеджер), отдельная машина"
+   ],
+   [
+    "Почта",
+    "VK WorkSpace + Mail.ru, robot@bukva-a.ru как синоним a@bukva-a.ru"
+   ],
+   [
+    "Фирменный цвет",
+    "#0B8661"
+   ],
+   [
+    "Ядро CMS",
+    "mg-core (правки затираются при обновлении CMS — нужен бэкап)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "1.3. Четыре канала связи между системами"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Между сайтом и ИС существует не один, а четыре независимых канала. Их важно не путать: у каждого свой транспорт, свои секреты и своё назначение."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "№",
+    "Канал",
+    "Направление",
+    "Транспорт",
+    "Назначение"
+   ],
+   [
+    "1",
+    "Актуальные цены",
+    "сайт → ИС",
+    "POST /calculator/api/get-webcalc-prices/, заголовок X-Beauty-Secret",
+    "Корзина сайта получает актуальную цену просчёта по коду PR-NN"
+   ],
+   [
+    "2",
+    "Товары из калькулятора",
+    "ИС → сайт",
+    "Moguta API (mogutaApi), MOGUTA_TOKEN/MOGUTA_SECRET",
+    "При «добавить в корзину» создаётся товар с артикулом PR-NN"
+   ],
+   [
+    "3",
+    "Входящие заявки",
+    "сайт → ИС",
+    "POST /web-orders/api/receive/, тело JSON",
+    "Заказ, оформленный на сайте, попадает в буфер заявок ИС"
+   ],
+   [
+    "4",
+    "Статусы заказов",
+    "сайт → ИС",
+    "GET /web-orders/api/statuses/, X-Beauty-Secret",
+    "ЛК клиента показывает статусы из ИС (ИС — источник истины)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "1.4. Жизненный цикл сущностей"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В ИС типография работает по цепочке превращений:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Шаблон (ProschetTemplate) — статичный «рецепт» типового заказа, лежит в shablony_proschetov."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Просчёт (Proschet) — динамическая сущность (КП). Цена пересчитывается при каждом открытии по актуальным справочникам."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Изделие (Product) — замороженный снимок просчёта: цена, масса, объём фиксируются в момент создания. Всегда привязано к заказу."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Заказ (Order) — объединяет изделия, товары и клиента. Может быть пустым."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Обратный процесс: из замороженного изделия можно «разморозить» новый просчёт и пересчитать его по новым ценам."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Для интернет-заказов появилась дополнительная ступень: заявка с сайта (WebOrder) попадает в буфер web_orders, а уже из неё создаётся обычный заказ orders.Order. Это позволяет отсеять спам и мусор до того, как он попадёт в производство."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 2. ИС: приложения"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.1. calculator — ядро"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Самое важное приложение: вся математика и справочники. Править нельзя без отдельного согласования."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Основные модели: Proschet, PrintComponent, AdditionalWork, Laminate."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Пересчёт цен: в PrintComponent переопределён save(), который вызывает recalculate_price()."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Единая функция расчёта массы и объёма: calculator/utils_mass_volume.py — единственный источник правды для физических параметров. Вызывается из calculator/views.py и из orders/services.py. Если менять формулу массы/объёма — только здесь."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Многостраничный режим (vichisliniya_listov): сохранение одностраничных данных деактивирует режим (is_active=False), многостраничных — активирует."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "services_webcalc.py::calculate_prices_for_codes(codes) — пакетный пересчёт по списку кодов PR-NN одним запросом. Используется API цен для сайта."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.2. proschety — новый интерфейс просчётов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Страница /proschety/ — основная замена старому калькулятору, работает на тех же моделях."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Модульный JS: list_proschet.js, proschet.js, proschet_summary.js."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Взаимодействие секций через кастомные события (proschetSelected и др.)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "WebSocket ws/proschety/, тосты, дедупликация, фильтрация по session_key."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Инлайн-редактирование, карточки печатных компонентов, Canvas-схемы размещения."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Скидки: отрицательные значения работают как наценка; допустимы только целые от -100 до 100."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.3. orders — CRM менеджера"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Order: оплата (is_paid, payer_type, invoice_number, payment_method), доставка (is_delivery, delivery_date, delivery_address, delivery_status, is_courier_ordered), связь с клиентом (client, legal_entity, contact_person), completed_at, ready_datetime, is_strict_time."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Product: замороженный снимок просчёта + position, frozen_discount, frozen_* (масса, объём, стопки)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Снимки структуры: ProductPrintComponent, ProductAdditionalWork, ProductLaminate, ProductVichisliniya, ProductMultipage."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "OrderTovar: товар в заказе — снимок названия/артикула/цены, количество, скидка, источник скидки (client/manual). Ссылка на справочник tovary.Tovar nullable."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "services.py: _calculate_final_prices, _get_active_base_total, create_order_from_proschet, add_product_to_order, create_proschet_from_product, _freeze_mass_volume."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Бэкапы: orders/backup_utils.py (данные) и orders/dictionaries_backup_utils.py (справочники)."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ВНИМАНИЕ. У модели Order НЕТ поля стоимости доставки. Есть только флаг is_delivery и адрес. Это важно при конвертации заявок с сайта: стоимость доставки приходится класть отдельной позицией OrderTovar."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.4. tovary — справочник товаров"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Category — дерево на mptt, Tovar — TreeForeignKey на категорию, цена, артикул, единица."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Мягкое удаление (is_deleted)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Страница /tovary/: дерево категорий слева, товары строго из выбранной категории справа (без подкатегорий — требование заказчика)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.5. sklad — склад материалов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Material с полем position для ручной сортировки, mptt-дерево категорий."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Полный рефакторинг: рендер через шаблон ({% recursetree %}), аккордеоны, инлайн-редактирование по blur/Enter, динамический пересчёт цены, drag-and-drop."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.6. shablony_proschetov — справочник шаблонов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ProschetTemplate + position, сортировка [position, id]."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Категории — через обычные Form-POST с messages; drag-and-drop — через AJAX-эндпоинты."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Свой WS-consumer (ShablonyConsumer) и маршрут /ws/shablony/."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Уведомления: верхние тосты для messages Django, нижние — для WS-событий."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.7. web_calculators — калькуляторы для сайта"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "WebCalculator + компоненты, пресеты размеров и тиражей, связи с бумагами/плёнками/работами."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "calculate_price() считает в памяти (без записи в БД) — для быстрого отклика."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "create_proschet_from_webcalc() сохраняет реальный просчёт; его номер (PR-NN) уходит на сайт как артикул товара."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Интеграция с Moguta API: класс MogutaClient, подпись MD5 + htmlspecialchars."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Публичный API цен: /calculator/api/get-webcalc-prices/ с X-Beauty-Secret и IP-фильтром."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.8. counter — легаси"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Старая система заказов, из неё выполнена миграция (migrate_from_counter)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Здесь же лежит общая правая панель навигации counter/templates/counter/app_panels.html."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.9. web_orders — входящие заявки с сайта (новое приложение)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Это приложение создано специально для интеграции с сайтом. Оно полностью независимо от orders и calculator: своя модель, свой интерфейс, свой сервисный слой."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.1. Модели"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Модель / поле",
+    "Назначение"
+   ],
+   [
+    "WebOrder",
+    "Входящая заявка: контакты, доставка, оплата, сумма, статус, сырой JSON"
+   ],
+   [
+    "moguta_order_id",
+    "ID заказа в базе Moguta — ключ трассировки и идемпотентности"
+   ],
+   [
+    "moguta_order_number",
+    "Номер заказа на сайте (M-01060)"
+   ],
+   [
+    "fio, email, phone",
+    "Контактные данные клиента"
+   ],
+   [
+    "customer_type",
+    "fiz / yur"
+   ],
+   [
+    "requisites",
+    "Реквизиты одним текстом (как ввёл клиент)"
+   ],
+   [
+    "company_name",
+    "Название компании (для юрлица), из yur_info[nameyur]"
+   ],
+   [
+    "address, delivery_name, delivery_cost, payment_name",
+    "Доставка и оплата"
+   ],
+   [
+    "total_summ",
+    "Итоговая сумма с доставкой"
+   ],
+   [
+    "add_date / created_at",
+    "Дата на сайте / дата получения в ИС"
+   ],
+   [
+    "op_fields",
+    "Снимок доп. полей Moguta (JSON, плоская структура {\"3\": \"В обработке\"})"
+   ],
+   [
+    "raw_payload",
+    "Полный JSON запроса — для отладки"
+   ],
+   [
+    "suggested_client_id, converted_order_id",
+    "Найденный клиент / созданный заказ"
+   ],
+   [
+    "is_deleted",
+    "Мягкое удаление"
+   ],
+   [
+    "WebOrderItem",
+    "Позиция: name, code, count, price, property, total_price"
+   ],
+   [
+    "SiteOrderStatus",
+    "Данные для ЛК сайта: layout_status, pay_link, invoice_file"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.2. Статусы заявки"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Код",
+    "Название",
+    "Смысл"
+   ],
+   [
+    "new",
+    "Новая",
+    "Пришла с сайта, никто ещё не разбирал"
+   ],
+   [
+    "processing",
+    "В работе",
+    "Зарезервировано, но в интерфейсе пока не используется"
+   ],
+   [
+    "converted",
+    "Конвертирована",
+    "Из заявки создан orders.Order"
+   ],
+   [
+    "rejected",
+    "Отклонена",
+    "Спам, ошибка, дубль. Клиент на сайте увидит «Отменен»"
+   ],
+   [
+    "error",
+    "Ошибка",
+    "Не используется"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.3. Эндпоинты"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Метод и адрес",
+    "Назначение",
+    "Защита"
+   ],
+   [
+    "POST /web-orders/api/receive/",
+    "Приём заявки с сайта",
+    "csrf_exempt (чужой домен), проверки токена пока нет"
+   ],
+   [
+    "GET  /web-orders/api/statuses/?ids=60,59",
+    "Статусы для ЛК сайта",
+    "X-Beauty-Secret + BUKVA_ALLOWED_IPS"
+   ],
+   [
+    "POST /web-orders/api/reject/<id>/",
+    "Отклонить заявку",
+    "CSRF (своя страница)"
+   ],
+   [
+    "POST /web-orders/api/restore/<id>/",
+    "Вернуть отклонённую в «Новые»",
+    "CSRF"
+   ],
+   [
+    "POST /web-orders/api/convert/<id>/",
+    "Конвертировать в orders.Order",
+    "CSRF"
+   ],
+   [
+    "GET  /web-orders/",
+    "Страница заявок для менеджера",
+    "см. раздел «не учтено»"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.4. Сервисный слой (services.py)"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "_normalize_phone() — приводит телефон к цифрам, 8XXXXXXXXXX → 7XXXXXXXXXX."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "resolve_client_for_web_order() — ищет клиента по email, затем по последним 10 цифрам телефона, иначе создаёт Client + ContactPerson (+ LegalEntity для юрлица)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "convert_web_order_to_order() — атомарная конвертация заявки в заказ."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "get_site_status_code() — вычисляет статус производства для сайта (не хранится)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "get_site_status_payload() — собирает полный ответ для сайта по одной заявке."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.5. Правила конвертации заявки в заказ"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Что в заявке",
+    "Что создаётся в заказе",
+    "Почему"
+   ],
+   [
+    "Позиция с артикулом PR-NN, просчёт найден",
+    "Product через add_product_to_order(), затем цена перезаписывается суммой из заявки",
+    "Клиент согласовал цену на сайте; пересчёт по справочникам не должен её менять"
+   ],
+   [
+    "Позиция PR-NN, просчёт не найден",
+    "OrderTovar + пометка в manager_comment",
+    "Не терять позицию, но и не врать, что это изделие"
+   ],
+   [
+    "Любой другой артикул (CN1_…)",
+    "OrderTovar (снимок названия/цены), discount = 0",
+    "Это товар каталога, просчёта за ним нет"
+   ],
+   [
+    "delivery_cost > 0",
+    "Отдельный OrderTovar «Доставка»",
+    "В Order нет поля стоимости доставки, а итог должен совпасть с сайтом"
+   ],
+   [
+    "customer_type = yur",
+    "LegalEntity с названием компании и реквизитами",
+    "Счёт выставляется на организацию"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.6. Как считается статус для сайта"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Статус НЕ хранится в базе — он вычисляется из заявки и связанного заказа. Хранить копию значило бы рано или поздно получить две разные правды."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Условие в ИС",
+    "Что видит клиент на сайте"
+   ],
+   [
+    "Заявка не сконвертирована",
+    "В обработке"
+   ],
+   [
+    "Заявка отклонена",
+    "Отменен"
+   ],
+   [
+    "Order.status = Принят",
+    "В обработке"
+   ],
+   [
+    "Order.status = В работе",
+    "В работе"
+   ],
+   [
+    "Order.status = Готов, без доставки",
+    "Выполнен"
+   ],
+   [
+    "Order.status = Готов, доставка, курьер НЕ назначен",
+    "В работе"
+   ],
+   [
+    "Order.status = Готов, доставка, курьер назначен (is_courier_ordered)",
+    "В доставке"
+   ],
+   [
+    "Order.status = Выдан",
+    "Выполнен"
+   ],
+   [
+    "Order.is_paid = True",
+    "Оплачен (независимая ось)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Осознанное упрощение: факт вручения клиенту не отслеживается. Считается, что «Выдан» = передан курьеру, и для клиента это «Выполнен»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.9.7. Интерфейс /web-orders/"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Заявки сгруппированы по статусам: Новые → В работе → Конвертированы → Отклонены → Ошибка."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Карточка — на <details>/<summary>: аккордеон работает без JS."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Шапка карточки: номер, дата с сайта, клиент, бейдж Физ/Юр, метка «Калькулятор», статус на сайте, сумма, стрелка."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Раскрытая часть: позиции с артикулами, доставка, оплата, компания, реквизиты, адрес, комментарий, доп. поля сайта, кнопки действий."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Кнопки: «Отклонить» и «Конвертировать в заказ» для живых заявок; «Вернуть» — для отклонённых. У конвертированных кнопок нет."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Все действия — AJAX, после успеха тост и перерисовка секции без перезагрузки страницы."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "WebSocket обновляет список при чужих изменениях; своя вкладка отсекается по X-Tab-Id."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Иконка вкладки — глобус: синий (есть непросмотренные), зелёный (связь есть), красный (связи нет), серый (идёт подключение)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.10. Инфраструктура ИС"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Динамические favicon: SVG через data URI, цвет stroke меняется по состоянию WebSocket."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Правая панель навигации app_panels.html: матовое стекло, скрытая секция бэкапов."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Бэкапы: два независимых контура (данные и справочники) + атомарная «Полная замена пары»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Миграция из counter: migrate_from_counter, идемпотентна, поддерживает --dry-run и --limit."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 3. Сайт bukva-a.ru (Moguta)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.1. Структура шаблона mg-elegant"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Путь",
+    "Что там"
+   ],
+   [
+    "views/",
+    "PHP-шлюзы страниц: registration.php, enter.php, personal.php, order.php"
+   ],
+   [
+    "components/",
+    "Переиспользуемые HTML-блоки: auth/, personal/, cart/, order/, tabs/"
+   ],
+   [
+    "css/, style.css",
+    "Глобальные стили шаблона"
+   ],
+   [
+    "mg-core/",
+    "Ядро CMS: controllers/, models/, script/"
+   ],
+   [
+    "mg-plugins/",
+    "Плагины, в том числе beauty-price-updater"
+   ],
+   [
+    "uploads/",
+    "Файлы заказов, логотипы; сюда же пишутся логи"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.2. Дизайн-система, перенесённая из CRM в сайт"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": ".list-orders-section — белая карточка с тенью и скруглением."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": ".list-orders-form-input — поля ввода с зелёной рамкой при фокусе."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": ".list-orders-btn-submit — основная кнопка."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": ".beauty-alert (и модификаторы --error, --success) — плашки уведомлений."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": ".auth-form-title — заголовки внутри карточек."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.3. Личный кабинет (/personal)"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Три вкладки: Заказы, Данные, Пароль. Каркас — components/tabs/tabs_personal.php."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Формы отправляются AJAX-ом (personal-ajax.js), ответ разбирается и показывается тостом."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Профиль: ФИО склеено в name, компания — nameyur, все реквизиты одной строкой — в adress."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "История заказов — карточки-аккордеоны вместо таблицы."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Статусы: производство, макет, оплата — три отдельные оси; цвет текста зависит от значения."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Кнопки действий появляются по условиям (отмена — только «В обработке», оплата — только при проверенном макете и т. д.)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Доставка: добавление/удаление без перезагрузки, при любом изменении сбрасывается галочка «Доставка согласована»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.4. Корзина и оформление заказа"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Корзина перерисована в стиле CRM: карточки строк, компактные размеры, свой счётчик количества."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Страница /order: две колонки, переключатели Физ/Юр и Самовывоз/Доставка, кастомный чекбокс согласия."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "После оформления — редирект сразу в ЛК (/personal?new_order=N) с автоскроллом к заказу."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В корзине отображаются флаги «цена недоступна», если API цен ИС не ответил."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.5. Дополнительные поля заказа в Moguta"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "ID",
+    "Название",
+    "Тип"
+   ],
+   [
+    "2",
+    "Реквизиты",
+    "textarea"
+   ],
+   [
+    "3",
+    "Статус производства",
+    "select: В обработке / В работе / В доставке / Выполнен / Отменен"
+   ],
+   [
+    "4",
+    "Статус макета",
+    "select: Не загружен / На проверке / Проверен / Содержит ошибки"
+   ],
+   [
+    "5",
+    "Статус оплаты",
+    "select: Не оплачен / Оплачен"
+   ],
+   [
+    "6",
+    "Ссылка на оплату (ручная)",
+    "string"
+   ],
+   [
+    "7",
+    "Счёт на оплату (PDF)",
+    "file"
+   ],
+   [
+    "8",
+    "Доставка согласована",
+    "checkbox"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.6. Плагин beauty-price-updater"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Единственный корректно оформленный плагин сайта. Делает две вещи: обновляет цены в корзине и отдаёт статусы в ЛК."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "config.php — URL API цен, URL API статусов, секрет, путь к логу, таймауты, флаг отладки. Файл не должен попадать в репозиторий."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "index.php — класс BeautyPriceUpdater: хук Models_Cart_getItemsCart для цен и статический fetchStatuses() для статусов."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Лог: uploads/beauty-price-updater.log. Абсолютный путь /home/u35459/... не работал — перешли на SITE_DIR . \"uploads/\"."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Логирование глушит ошибки через @file_put_contents: если файла нет — значит нет прав или путь неверный, сайт при этом продолжает работать."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 4. Интеграция: как всё устроено"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "4.1. Канал 3: заявки с сайта в ИС"
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "4.1.1. Что происходит при оформлении заказа"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Клиент нажимает «Оформить заказ». Moguta валидирует данные и создаёт заказ в своей БД."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Moguta редиректит на /order?addOrderOk=1 и восстанавливает POST из сессии — только после этого вызывается addOrder() (защита от двойного создания)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Сразу после addOrder() код ИС-интеграции собирает данные и вызывает sendOrderToDjango()."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Отправщик читает состав заказа из БД (корзина к этому моменту уже очищена), делает cURL POST и пишет строку в лог."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Django принимает JSON, создаёт WebOrder + позиции + SiteOrderStatus в одной транзакции и отвечает 201. При дубле — 409."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Клиент уходит в личный кабинет; при любой ошибке отправки оформление не ломается."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "4.1.2. Контракт (что именно передаётся)"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Поле JSON",
+    "Источник на сайте",
+    "Куда попадает в ИС"
+   ],
+   [
+    "moguta_order_id, moguta_order_number",
+    "ID и номер заказа Moguta",
+    "WebOrder"
+   ],
+   [
+    "site",
+    "Константа bukva-a.ru",
+    "WebOrder.site"
+   ],
+   [
+    "fio",
+    "Имя покупателя (name_buyer)",
+    "WebOrder.fio"
+   ],
+   [
+    "email, phone",
+    "Контактные данные",
+    "WebOrder"
+   ],
+   [
+    "customer_type",
+    "$_POST[\"customer\"] (fiz/yur)",
+    "WebOrder.customer_type"
+   ],
+   [
+    "requisites",
+    "$_POST[\"yur_info\"][\"adress\"]",
+    "WebOrder.requisites"
+   ],
+   [
+    "company_name",
+    "$_POST[\"yur_info\"][\"nameyur\"]",
+    "WebOrder.company_name"
+   ],
+   [
+    "address",
+    "Адрес доставки",
+    "WebOrder.address"
+   ],
+   [
+    "delivery_name, delivery_cost",
+    "Справочник доставок Moguta",
+    "WebOrder"
+   ],
+   [
+    "payment_name",
+    "Способ оплаты Moguta",
+    "WebOrder"
+   ],
+   [
+    "comment",
+    "Комментарий клиента",
+    "WebOrder.comment"
+   ],
+   [
+    "total_summ",
+    "Сумма товаров + доставка",
+    "WebOrder.total_summ"
+   ],
+   [
+    "add_date",
+    "date(\"Y-m-d H:i:s\") сайта",
+    "WebOrder.add_date (naive → Europe/Moscow)"
+   ],
+   [
+    "items[]",
+    "order_content из БД",
+    "WebOrderItem"
+   ],
+   [
+    "items[].code",
+    "Артикул товара (PR-NN или CN1_…)",
+    "WebOrderItem.code"
+   ],
+   [
+    "op_fields",
+    "Доп. поля заказа",
+    "WebOrder.op_fields (JSON)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "4.1.3. Защита от дублей — три уровня"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "На сайте: addOrder() вызывается один раз благодаря редиректу с addOrderOk."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В представлении: предварительная проверка filter(moguta_order_id, is_deleted=False).first() и ответ 409."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В базе: частичный уникальный индекс (site, moguta_order_id) WHERE is_deleted = false. Он ловит гонку, когда два запроса пришли одновременно; второй получает IntegrityError, который превращается в тот же 409."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "4.2. Канал 4: статусы из ИС в ЛК сайта"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ИС отдаёт GET /web-orders/api/statuses/?ids=… по заголовку X-Beauty-Secret."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Плагин сайта подключается из history.php (класс может быть не загружен на /personal), делает один запрос на всю страницу и получает словарь по moguta_order_id."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "history.php подменяет значения из доп. полей Moguta значениями из ИС; если ИС не ответила — остаются старые значения."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Ссылка на счёт: приоритет у ИС (абсолютный URL), иначе собирается путь /uploads/order/<id>/<файл>."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "4.3. Секреты и доступы"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Где",
+    "Что",
+    "Как передаётся"
+   ],
+   [
+    "ИС .env",
+    "BUKVA_API_SECRET",
+    "Проверяется через hmac.compare_digest"
+   ],
+   [
+    "ИС .env",
+    "BUKVA_ALLOWED_IPS",
+    "Список IP сайта; если пуст — проверка отключается"
+   ],
+   [
+    "Сайт config.php",
+    "BEAUTY_API_SECRET",
+    "Должен совпадать с BUKVA_API_SECRET"
+   ],
+   [
+    "Сайт config.php",
+    "BEAUTY_STATUS_URL",
+    "Адрес API статусов на ИС"
+   ],
+   [
+    "Сайт order.php",
+    "X-Sender-Token",
+    "Плейсхолдер; ИС пока не проверяет"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 5. Журнал работ 15–16.11.2026"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ниже — что именно было сделано и почему. Этот раздел объясняет мотивацию правок, а раздел 6 перечисляет файлы."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.1. Приём заявок: найдено и исправлено"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Было",
+    "Стало",
+    "Почему"
+   ],
+   [
+    "В коде использовалась несуществующая переменная payload",
+    "Один цикл по data",
+    "NameError после создания заявки: заявка сохранялась без позиций, ответ 500, повторная отправка получала 409 и позиции уже не появлялись никогда"
+   ],
+   [
+    "Заявка создавалась до цикла позиций",
+    "Всё в transaction.atomic()",
+    "Либо заявка целиком, либо ничего — «заявок-зомби» больше нет"
+   ],
+   [
+    "Decimal(str(None)) и int(\"1.0\") роняли приём",
+    "Помощники _to_decimal и _to_int",
+    "Заявка не должна теряться из-за формата одного числа"
+   ],
+   [
+    "Дублей не держала БД",
+    "Частичный уникальный индекс + обработка IntegrityError",
+    "Двойной клик клиента создавал две заявки"
+   ],
+   [
+    "Поле code приходило, но терялось",
+    "Поле WebOrderItem.code + сохранение",
+    "Без артикула невозможно связать позицию с просчётом"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.2. Доп. поля и название компании"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Добавлено поле WebOrder.op_fields (JSONField) и сохранение при приёме. Структура оказалась плоской: {\"3\": \"В обработке\"}, а не {\"3\": {\"value\": …}} — это важно помнить при будущих правках."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В форму заказа сайта добавлено поле «Название компании» с именем yur_info[nameyur] — стандартным для Moguta, поэтому оно попадает и в заказ CMS, и в ИС."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Добавлено поле WebOrder.company_name — из него при конвертации создаётся LegalEntity.name."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.3. Интерфейс менеджера"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Создана страница /web-orders/ в стиле CRM: группы по статусам, карточки-аккордеоны, бейджи, таблица позиций, метаданные, блок доп. полей сайта."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Добавлен пункт «Заявки с сайта» в правую панель навигации (active_app = web_orders)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Кнопки «Отклонить» и «Вернуть» — AJAX с тостами и перерисовкой секции через повторный GET страницы (источник истины — шаблон, а не ручное перемещение DOM)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Метка «Калькулятор» появляется, если среди позиций есть артикул PR-."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Бейдж статуса на сайте показывает то же, что увидит клиент."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.4. Конвертация заявки в заказ"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Создан сервис web_orders/services.py: поиск/создание клиента, конвертация, вычисление статуса для сайта."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Клиент ищется по email, затем по последним 10 цифрам телефона; если не найден — создаётся Client + ContactPerson (+ LegalEntity для юрлица)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Позиции PR-NN становятся изделиями через существующую функцию orders.services.add_product_to_order, после чего цена перезаписывается суммой из заявки."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Прочие позиции и доставка становятся OrderTovar."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Заявка получает статус converted и converted_order_id."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Проверено на локальной базе: изделие с ценой 1500 (как в заявке, а не пересчитанной) и заказ из товара + доставки на 1140."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.5. Реактивность и иконка"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Создан WebOrdersConsumer, маршрут ws/web-orders/, подключение в asgi.py."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "События отправляются при приёме, отклонении, возврате и конвертации."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Клиент перерисовывает секцию и не показывает тост о своём действии (X-Tab-Id)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Иконка-глобус: четыре состояния (синий/зелёный/красный/серый), приоритет у синего — работа важнее техники."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.6. Статусы для сайта"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Создана модель SiteOrderStatus (layout_status, pay_link, invoice_file) — всё, чего нет в orders и что нельзя вычислить."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Статус производства и статус оплаты НЕ хранятся: вычисляются из заказа."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Создан эндпоинт /web-orders/api/statuses/ с той же защитой, что у API цен."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "На сайте: плагин получил fetchStatuses(), history.php подменяет статусы и ссылку на счёт."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Проверено живьём: статус, изменённый в ИС, появился в ЛК сайта; лог плагина показал «получено 10 из 20» (остальные заказы старше интеграции)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "5.7. Правки на сайте (все) "
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Файл",
+    "Что изменено",
+    "Зачем"
+   ],
+   [
+    "mg-core/script/web_orders_sender.php",
+    "Endpoint исправлен на /web-orders/api/receive/, добавлены op_fields и company_name, comment-блоки. Дополнение 22.11.2026: в позиции заявки передаётся line_uid из order_content",
+    "URL не совпадал с Django → 404 на каждую отправку"
+   ],
+   [
+    "mg-core/controllers/order.php",
+    "Блок отправки обёрнут в try/catch (Throwable), добавлен company_name",
+    "Любая ошибка здесь раньше давала белый экран уже после создания заказа"
+   ],
+   [
+    "components/order/form/custom.php",
+    "Добавлено поле «Название компании» (yur_info[nameyur]) внутрь блока юрлица",
+    "Без него не на кого выставить счёт"
+   ],
+   [
+    "mg-plugins/beauty-price-updater/config.php",
+    "Добавлен BEAUTY_STATUS_URL, лог перенесён в SITE_DIR/uploads/",
+    "Абсолютный путь лога не работал"
+   ],
+   [
+    "mg-plugins/beauty-price-updater/index.php",
+    "Добавлен public static fetchStatuses()",
+    "Отдельный клиент к ИС писать не нужно — переиспользуем секрет, лог, обработку ошибок"
+   ],
+   [
+    "components/personal/history/history.php",
+    "Подключение плагина, запрос статусов одним вызовом, подмена значений, $invoiceLink. Дополнение 22.11.2026: макеты выводятся внутри карточки изделия; сопоставление по line_uid, запасной вариант — по порядку; блок «Макеты без привязки к позиции»",
+    "На /personal класс плагина не загружался; статусы должны идти из ИС"
+   ],
+   [
+    "mg-core/models/order.php",
+    "addOrder() пишет line_uid в каждую позицию order_content — ключ строки корзины для устойчивой привязки макетов (глава 13)",
+    "Без ключа файлы привязывались к позиции по порядку и могли «переехать» к чужому изделию"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 6. Реестр файлов"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Главный раздел для навигации: что где лежит и что с этим файлом происходило."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.1. ИС — приложение web_orders"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Файл",
+    "Назначение",
+    "Состояние"
+   ],
+   [
+    "web_orders/models.py",
+    "WebOrder, WebOrderItem, SiteOrderStatus",
+    "Изменён: code, op_fields, company_name, уникальный индекс, SiteOrderStatus"
+   ],
+   [
+    "web_orders/views.py",
+    "Приём заявок + страница + действия + API статусов",
+    "Изменён: транзакция, помощники, WS-события, list/reject/restore/convert/api_statuses"
+   ],
+   [
+    "web_orders/urls.py",
+    "Маршруты приложения",
+    "Добавлены index, statuses, reject, restore, convert"
+   ],
+   [
+    "web_orders/services.py",
+    "Клиент, конвертация, вычисление статуса",
+    "Создан"
+   ],
+   [
+    "web_orders/consumers.py",
+    "WebSocket-консьюмер заявок",
+    "Создан"
+   ],
+   [
+    "web_orders/routing.py",
+    "Маршрут ws/web-orders/",
+    "Создан"
+   ],
+   [
+    "web_orders/admin.py",
+    "Админка заявок",
+    "op_fields добавлен в readonly"
+   ],
+   [
+    "web_orders/templates/web_orders/index.html",
+    "Страница списка заявок",
+    "Создан"
+   ],
+   [
+    "web_orders/static/web_orders/css/index.css",
+    "Стили страницы и тостов",
+    "Создан"
+   ],
+   [
+    "web_orders/static/web_orders/js/index.js",
+    "AJAX-действия, WS, иконка",
+    "Создан"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.2. ИС — миграции web_orders"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Миграция",
+    "Что делает"
+   ],
+   [
+    "0001_initial",
+    "Создание WebOrder и WebOrderItem"
+   ],
+   [
+    "0002_weborderitem_code_and_more",
+    "Поле code + частичный уникальный индекс"
+   ],
+   [
+    "0003_weborder_op_fields",
+    "Поле op_fields (JSON)"
+   ],
+   [
+    "0004_weborder_company_name",
+    "Поле company_name"
+   ],
+   [
+    "0005_siteorderstatus",
+    "Модель SiteOrderStatus"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.3. ИС — затронутое вне web_orders"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Файл",
+    "Что изменено",
+    "Зачем"
+   ],
+   [
+    "clickcounter/asgi.py",
+    "Импорт web_orders.routing и добавление маршрутов в URLRouter",
+    "Без этого WebSocket заявок не работает"
+   ],
+   [
+    "counter/templates/counter/app_panels.html",
+    "Пункт «Заявки с сайта»",
+    "Страницу надо находить без закладки"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.4. Сайт — затронутые файлы"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Файл",
+    "Назначение",
+    "Состояние"
+   ],
+   [
+    "mg-core/script/web_orders_sender.php",
+    "Отправка заявки в ИС",
+    "Изменён: URL, op_fields, company_name"
+   ],
+   [
+    "mg-core/controllers/order.php",
+    "Оформление заказа",
+    "Изменён: try/catch, company_name"
+   ],
+   [
+    "components/order/form/custom.php",
+    "Поля формы заказа",
+    "Добавлено поле компании"
+   ],
+   [
+    "mg-plugins/beauty-price-updater/config.php",
+    "Конфиг плагина",
+    "Добавлен URL статусов, изменён путь лога"
+   ],
+   [
+    "mg-plugins/beauty-price-updater/index.php",
+    "Плагин цен и статусов",
+    "Добавлен fetchStatuses()"
+   ],
+   [
+    "components/personal/history/history.php",
+    "История заказов в ЛК",
+    "Статусы из ИС, ссылка на счёт"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.5. Настройки и секреты"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ИС .env: BUKVA_API_SECRET, BUKVA_ALLOWED_IPS, MOGUTA_* (для канала 2)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Сайт mg-plugins/beauty-price-updater/config.php: BEAUTY_API_URL, BEAUTY_STATUS_URL, BEAUTY_API_SECRET, BEAUTY_LOG_FILE, BEAUTY_API_TIMEOUT, BEAUTY_DEBUG."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.11. Устройство интерфейсов ИС"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ниже — что представляет собой каждый из основных экранов, чтобы новый разработчик понимал, где что искать и почему сделано именно так."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.11.1. /proschety/ — просчёты"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Три независимых блока: список (list_proschet.js), карточка (proschet.js), итоги (proschet_summary.js). Связь — через кастомные события (proschetSelected)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Инлайн-редактирование названия, тиража, скидки, клиента по двойному клику."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Печатные компоненты — карточки; принтер и бумага редактируются по двойному клику, для этого используется класс .is-locked и pointer-events: none."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Canvas-схемы размещения: одностраничные зелёные, многостраничные голубые; размер холста вычисляется сразу (computeVizCanvasSize), чтобы интерфейс не «прыгал»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "AbortController отменяет незавершённые fetch при быстром переключении просчётов — иначе на экране могли оказаться данные предыдущего."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Скидка: целое число от -100 до 100; отрицательное значение работает как наценка. saveDiscount() возвращает true/false, чтобы поле не «залипало» при неверном вводе."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.11.2. /orders/ — список заказов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Четыре группы: В работе, Приняты, Готовы, Выданы. Внутри — карточки .list-orders-card."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Сортировка активных по остатку рабочих часов (самые горящие сверху); выданы — по completed_at с пагинацией по 10."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Левая панель «Доставить сегодня» и «Далее» с квадратиком статуса курьера."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Бейджи: оплачен/не оплачен, доставка, ЭДО, «строго ко времени» (зелёная рамка)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "WebSocket: свои действия в другой вкладке обновляют данные без тоста; чужие — с тостом."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Инлайн-редактирование клиента, комментария, оплаты, доставки."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.11.3. /orders/<id>/ — карточка заказа"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Независимый модуль: свои detail.html, detail.js, detail.css — не зависит от стилей списка."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Визуально повторяет раскрытую карточку из списка."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Инлайн-редактирование всех полей, добавление изделий из просчётов и товаров из справочника, удаление позиций через розовую модалку."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "При изменении заказа в другой вкладке страница перезагружается; уведомление сохраняется в sessionStorage и показывается после перезагрузки."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Кнопки «Редактировать» (разморозка в просчёт) и «Клонировать» (api_clone_product)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.11.4. /tovary/ и /sklad/ — справочники"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Оба экрана построены одинаково: слева mptt-дерево категорий, справа карточки."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Клик по категории — фильтр строго по ней (без подкатегорий)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Управление категориями — через модалки; удалить категорию с товарами нельзя."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Инлайн-редактирование по blur/Enter, drag-and-drop для сортировки и переноса между категориями, защита от случайного захвата при выделении текста."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2.11.5. /shablony/ — шаблоны просчётов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Наследует orders/base.html — единый фон, контейнер и правая панель."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Категории — Form-POST с messages; шаблоны — карточки-аккордеоны с ленивой подгрузкой превью компонентов."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Инлайн-редактирование названия, тиража, комментария (api_update_template_field)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Сортировка и перенос в категорию — drag-and-drop через AJAX."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Свой WS-consumer и две системы уведомлений: верхние (messages) и нижние (WS)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "2.12. Устройство бэкапов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Контур 1 — данные (orders/backup_utils.py): ZIP с JSON клиентов, просчётов, заказов, изделий и OrderTovar. Восстановление merge (update_or_create по ID) или replace (TRUNCATE orders_order, calculator_proschet CASCADE)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Перед replace работает _check_dictionaries_present(): если в файле есть ссылки на справочники, которых нет в БД, восстановление отменяется — защита от «сиротских» NULL."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Контур 2 — справочники (orders/dictionaries_backup_utils.py): 30 секций, включая пользователей с хэшами паролей и веб-калькуляторы. Восстановление только merge, MPTT-деревья пересобираются через .objects.rebuild()."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Полная замена пары (api_restore_full_replace) — атомарно принимает два файла и чистит всё в одной транзакции; защита от самоблокировки: если ID текущего пользователя нет в файле справочников, замена отменяется."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "3.7. Устройство страниц сайта"
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "3.7.1. Авторизация и регистрация"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Вертикальный список ссылок заменён горизонтальными «таблетками» над формой."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Формы обёрнуты в белую карточку (.list-orders-section + .auth-section), ошибки — внутри карточки (.beauty-alert--error / --success)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Страница /enter — две колонки: слева преимущества регистрации, справа форма входа."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Активация аккаунта (/personal, status = 2) стилизована теми же классами."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Особенность Moguta: контроллер /forgotpass проверяет наличие параметра forgotpass; у тега <button> нет value по умолчанию, поэтому добавлен value=\"1\"."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "3.7.2. Личный кабинет: вкладки и AJAX"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Каркас — components/tabs/tabs_personal.php, вкладки — кнопки-«таблетки» с иконками."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "personal-ajax.js перехватывает submit форм профиля и пароля, отправляет AJAX-ом, достаёт из ответа скрытый блок .ajax-alert-source и показывает его над формой."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Обход багов Moguta: serialize() не передаёт кнопку — параметры собираются вручную; сообщения об ошибках приходят «зелёными» — JS перекрашивает по ключевым словам; strip_tags склеивает предложения — сервер отдаёт «сырой» HTML."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "После успеха показывается тост по центру экрана (showSuccessPopup), 1.5 секунды."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "3.7.3. Личный кабинет: история заказов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Таблица заменена карточками-аккордеонами .list-orders-card."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В шапке: номер, дата, три статуса (производство, макет, оплата), сумма, стрелка."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В раскрытой части: список изделий, строка доставки, кнопки действий."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Активный заказ — светло-зелёный фон и зелёная рамка; отменённый — белый, серый текст, уменьшенная высота шапки, блоки «Макет» и «Оплата» скрыты."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Кнопки появляются по условиям: «Отменить заказ» — только «В обработке»; «Изменить способ оплаты» — если не оплачен; оплата — только при проверенном макете."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Модалки свои: отмена заказа — розовая, смена оплаты — зелёная с переключателем Физ/Юр."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Доставка добавляется и удаляется AJAX-ом, сумма пересчитывается в DOM; при любом изменении сервер сбрасывает галочку «Доставка согласована»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "3.7.4. Корзина и оформление заказа"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Три представления корзины (мини, всплывающая, страница) приведены к одному стилю; HTML-структура сохранена, чтобы не сломать JS Moguta."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Счётчик количества — свой: тонкие SVG-стрелки, единая рамка, без зелёных квадратов."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Страница /order: класс beauty-order-grid (две колонки), переключатели доставки и типа плательщика вместо селектов, кастомный чекбокс согласия."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Способ оплаты перезагружается AJAX-ом при смене доставки; блок оплат имеет min-height, чтобы кнопка не «прыгала»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Итог: при самовывозе строки «Сумма изделий» и «Доставка» скрываются, остаётся зелёная строка «К оплате»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "После оформления — редирект в ЛК, карточка заказа раскрывается и страница прокручивается к ней (отступ 120 px)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "3.7.5. Прочие элементы"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Подвал переведён на CSS Grid (три равные колонки, max-width 900px), иконки 24×24, SVG 16×16, фон #f4faf6, разделители #cbe9cd."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Модальное окно согласия на обработку данных: свой текст политики, светло-зелёный фон, sticky-крестик, max-height 85vh со скроллом."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Адаптив истории заказов: отдельный медиа-запрос 768–979 px переносит блок статусов на вторую строку, чтобы сумма не выдавливалась за край."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.6. Подробно по ключевым файлам ИС"
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.1. web_orders/models.py"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Три модели. WebOrder — сама заявка: контакты, доставка, оплата, суммы, статус, сырой JSON, служебные ссылки на клиента и заказ. WebOrderItem — позиция: название, артикул, количество, цена, характеристики, сумма. SiteOrderStatus — то, что видит клиент в ЛК сайта и чего нет в orders: статус макета, ссылка на оплату, файл счёта."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Ограничение уникальности: UniqueConstraint(site, moguta_order_id) с условием is_deleted = False. Частичное — чтобы повторная заявка после мягкого удаления могла создаться."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Поле code в позиции — ключ связи с просчётом: PR-NN для калькуляторных товаров, CN1_… для каталога."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "op_fields — JSONField, потому что набор доп. полей задаётся в админке Moguta и может меняться без миграций."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "SiteOrderStatus связан OneToOne и создаётся при приёме заявки, а не при конвертации: клиент видит заказ в ЛК сразу."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.2. web_orders/views.py"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Шесть представлений и четыре служебные функции. Файл отвечает за всё, что приходит по HTTP."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "api_receive_order — приём заявки: разбор JSON, проверка обязательных полей, защита от дублей, парсинг даты, создание заявки и позиций в одной транзакции, создание SiteOrderStatus, WS-событие, ответ 201."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "list_web_orders — страница: выборка с prefetch, раскладка по статусам в порядке STATUS_CHOICES, вычисление has_pr_item и site_status_info для каждой заявки."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "api_reject_web_order — статус rejected, необязательный комментарий менеджера."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "api_restore_web_order — возврат отклонённой в new."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "api_convert_web_order — вызывает сервис, ловит ValueError (→409) и прочие ошибки (→500)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "api_site_statuses — отдаёт статусы сайту: проверка X-Beauty-Secret через hmac, IP-фильтр, разбор ids, ответ словарём по moguta_order_id."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "_to_decimal, _to_int, _to_json — безопасные преобразования из JSON."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "_send_web_order_event — рассылка в канал web_orders_list с actor_tab_id."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.3. web_orders/services.py"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "_normalize_phone — цифры и замена ведущей 8 на 7."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "resolve_client_for_web_order — поиск по email среди ContactPerson, затем по последним 10 цифрам телефона; создание Client + ContactPerson + LegalEntity при отсутствии."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "convert_web_order_to_order — атомарная конвертация: заказ, позиции, доставка, пометки менеджеру, статус converted."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "get_site_status_code — правила вычисления статуса для сайта (таблица в разделе 2.9.6)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "get_site_status_payload — полный ответ для API и для бейджа в интерфейсе."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "SITE_STATUS_LABELS / SITE_PAY_LABELS — единственное место с текстами статусов."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.4. consumers.py, routing.py, asgi.py"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "WebOrdersConsumer: проверка авторизации, подписка на группу web_orders_list, метод web_order_event, пересылающий событие клиенту."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "routing.py: маршрут ^ws/web-orders/?$."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "asgi.py: импорт web_orders.routing и добавление его маршрутов в общий URLRouter. Без этой строки WebSocket молча не работает (404 на upgrade)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.5. templates/web_orders/index.html"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Наследует orders/base.html, поэтому получает тот же фон, контейнер и правую панель."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Первыми строками обязаны идти {% extends %} и {% load static %} — иначе TemplateSyntaxError «extends must be the first tag»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Аккордеон на <details>/<summary>: работает без JS, что важно для первой версии."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Класс статуса (web-orders-card-site--in_work и т. п.) приходит из вычисленного кода."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Кнопки показываются по статусу заявки: живые — «Отклонить» и «Конвертировать», отклонённые — «Вернуть», конвертированные — ничего."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.6. static/web_orders/css/index.css"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Цвета берутся из переменных orders/css/base.css (--brand-green и др.), своих хардкодов нет."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Все классы с префиксом .web-orders- — не пересекаются с .list-orders- из orders."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Шапка карточки — CSS Grid с фиксированным числом колонок; при добавлении элемента нужно править grid-template-columns и медиа-запросы."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Тосты оформлены как .proschety-top-notification: верхний левый угол, полупрозрачный фон, blur, 0.8rem, 600."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.7. static/web_orders/js/index.js"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "IIFE, без модулей — как list_orders.js и detail.js."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ACTIONS — словарь действий (reject, restore, convert): URL, класс кнопки, текст подтверждения, текст тоста. Одна функция выполняет любое действие."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Делегирование клика на document: обработчик переживает перерисовку секции."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "refreshSection — повторный GET страницы и замена <section id=\"web-orders-page\">; так счётчики и группы всегда соответствуют шаблону."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "WebSocket: переподключение каждые 3 секунды, проверка actor_tab_id, тосты, иконка-глобус с приоритетом синего."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "updateFavicon вызывается и после перерисовки: количество «Новых» пересчитывается из DOM."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.6.8. counter/templates/counter/app_panels.html"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Общая правая панель для всех страниц проекта. Большинство классов (nav-orders, nav-templates) — только смысловые маркеры, отдельных CSS-правил у них нет, стилизуется общий .nav-panel. Поэтому новый пункт добавлен без правки CSS. Для подсветки представление передаёт active_app = \"web_orders\"."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "6.7. Подробно по ключевым файлам сайта"
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.7.1. mg-core/script/web_orders_sender.php"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Функция sendOrderToDjango($orderData, $orderId, $orderNumber). Вызывается из контроллера оформления заказа один раз, после создания заказа в Moguta."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Настройки наверху: endpoint (должен совпадать с маршрутом Django до символа) и токен."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Состав заказа читается из БД: корзина к этому моменту уже очищена, поэтому $model->getOrder() и unserialize(order_content)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "В позициях передаётся и code — артикул товара, по которому ИС находит просчёт."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Пейлоад содержит company_name (название организации) и op_fields (доп. поля)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "cURL с таймаутами: 10 секунд общий, 5 на соединение; при ошибке оформление заказа не прерывается."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Результат пишется в uploads/django_sender.log строкой «order#N http=… err=… resp=…»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.7.2. mg-core/controllers/order.php"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Контроллер оформления заказа. Наша вставка находится сразу после $model->addOrder(), между получением $paramArray и редиректом в личный кабинет."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Почему именно там: заказ уже создан, есть $orderId и $orderNumber, но редирект ещё не выполнен — клиент не видит задержку."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Весь блок обёрнут в try/catch (Throwable): ошибка в получении доставки, оплаты или доп. полей больше не даёт белый экран после создания заказа."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Собираются: ФИО, email, телефон, тип плательщика, реквизиты, название компании, адрес, суммы, состав, доп. поля."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Особенность Moguta: addOrder() вызывается только при повторном заходе с ?addOrderOk=1 — это защита от двойного создания заказа."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.7.3. components/order/form/custom.php"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Форма заказа строится из дополнительных полей, настроенных в админке (Models_OpFieldsOrder::getOrderFormPublicArr). Поля профиля (в том числе название компании) в неё не входят, поэтому блок реквизитов выводится вручную."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Внутрь блока .yur-field-requisites добавлены: поле «Название компании» с именем yur_info[nameyur] и текстовое поле реквизитов yur_info[adress]."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Имя yur_info[nameyur] — стандартное для Moguta: оно попадает в yur_info заказа CMS и подхватывается order.php."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Значение предзаполняется из профиля ($data[\"userInfo\"]->nameyur), а при ошибке валидации — из $_POST."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Показ/скрытие всего блока делает уже существующий JS формы — отдельный код не нужен."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.7.4. mg-plugins/beauty-price-updater/config.php"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Единственный файл с секретами на сайте. В репозиторий не попадает; при отсутствии плагин молча выключается."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "BEAUTY_API_URL — API цен, BEAUTY_STATUS_URL — API статусов (добавлен)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "BEAUTY_API_SECRET — должен совпадать с BUKVA_API_SECRET на ИС."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "BEAUTY_LOG_FILE — путь к логу; переведён на SITE_DIR . \"uploads/\", потому что абсолютный путь не работал."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "BEAUTY_API_TIMEOUT — 3 секунды: ЛК не должен ждать медленную ИС."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "BEAUTY_DEBUG — при true пишутся все сообщения, при false только важные."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.7.5. mg-plugins/beauty-price-updater/index.php"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Класс BeautyPriceUpdater. Изначально отвечал только за цены в корзине; теперь в нём два независимых механизма."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Цены: хук Models_Cart_getItemsCart → onGetItemsCart() → fetchPrices(). Собирает коды PR-*, обновляет $_SESSION[\"cart\"], синхронизирует куки и мини-корзину."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Статусы: public static fetchStatuses($ids) — GET к ИС с тем же секретом, возвращает словарь по moguta_order_id или null при любой ошибке."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Разница между пустым массивом и null важна: пустой — «ИС ответила, но ничего не нашла», null — «спросить не удалось» (тогда ЛК оставляет данные Moguta)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "log() пишет через @file_put_contents: если файла нет, значит нет прав или путь неверный, но сайт продолжает работать."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "6.7.6. components/personal/history/history.php"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "История заказов в личном кабинете. Именно здесь статусы из ИС попадают на экран клиента."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Перед циклом по заказам собираются все ID и выполняется ОДИН запрос к ИС: иначе на 20 заказах было бы 20 HTTP-вызовов."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Класс плагина может быть не загружен на /personal, поэтому файл плагина подключается явно через require_once — с проверкой class_exists и file_exists."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Внутри цикла значения из ИС имеют приоритет над доп. полями Moguta; пустые значения из ИС не затирают данные CMS."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Ссылка на счёт собирается в $invoiceLink: сначала URL из ИС, затем старый путь /uploads/order/<id>/<файл>."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Цвет и классы статусов остались прежними — меняется только источник значений."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Часть 7. Что не учтено и что осталось сделать"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Раздел честно фиксирует расхождения, дыры и запланированное. Часть пунктов — технический долг, часть — сознательно отложенные решения."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "7.1. Ошибки, которые были в исходной документации"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Что было написано",
+    "Что оказалось на самом деле"
+   ],
+   [
+    "URL эндпоинта /web_orders/api/create/",
+    "В Django такого маршрута нет: живёт только /web-orders/api/receive/. Каждая отправка получала 404"
+   ],
+   [
+    "«Известный баг: payload вместо data»",
+    "Баг был хуже: заявка создавалась, позиции — нет, ответ 500, повтор — 409. Заявка превращалась в «зомби»"
+   ],
+   [
+    "«Идемпотентность обеспечена проверкой filter().first()»",
+    "БД ничего не гарантировала: при одновременных запросах появлялись дубли"
+   ],
+   [
+    "«op_fields передаются в ИС»",
+    "На самом деле собирались в контроллере и выбрасывались отправителем"
+   ],
+   [
+    "«Интеграция с сайтом есть: передача корзины, цен, статусов»",
+    "Не было ни передачи статусов, ни интерфейса, ни конвертации в заказ. Были только цены и приём заявок"
+   ],
+   [
+    "Не упоминались каналы цен и создания товаров",
+    "Они существуют и работают: /calculator/api/get-webcalc-prices/ и Moguta API"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "7.2. Чего в документации вообще не было"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Описание канала цен (X-Beauty-Secret, BUKVA_ALLOWED_IPS, calculate_prices_for_codes)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Описание канала создания товаров через Moguta API."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Плагин beauty-price-updater: его роль, конфиг, лог, поведение при недоступности ИС."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Правила маппинга статусов ИС и сайта, включая отсутствие «Готов» на сайте."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Требование к «Названию компании» как источнику LegalEntity.name."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Тот факт, что у Order нет стоимости доставки."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Правило Django: {# … #} — только одна строка."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "7.3. Незакрытые задачи"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Задача",
+    "Суть",
+    "Приоритет"
+   ],
+   [
+    "Интерфейс для макета/ссылки/счёта",
+    "SiteOrderStatus получил ссылку на оплату и PDF счёта; менеджер заполняет их в карточке заявки /web-orders/ (см. главу 11)",
+    "Закрыто 21.11.2026"
+   ],
+   [
+    "Проверить синий глобус на проде",
+    "Логика написана, на проде не проверялась",
+    "Средний"
+   ],
+   [
+    "Авторизация приёма заявок",
+    "X-Sender-Token на сайте есть, но ИС его не проверяет: любой может POST-нуть заявку",
+    "Высокий"
+   ],
+   [
+    "Закрыть /web-orders/ авторизацией",
+    "Страница не защищена @login_required — данные клиентов доступны без входа",
+    "Высокий"
+   ],
+   [
+    "«Готов к выдаче» в Moguta",
+    "Решение 22.11.2026: отдельное значение не нужно. «Готов» на самовывоз показывается клиенту как «Выполнен» — так в терминологии Moguta",
+    "Снято"
+   ],
+   [
+    "Отмена заказа клиентом",
+    "Клиент отменяет заказ на сайте — ИС об этом не узнаёт (обратного канала нет)",
+    "Средний"
+   ],
+   [
+    "Дубли клиентов",
+    "Автоматическое создание клиента может плодить дубли, если менялись телефон или почта",
+    "Средний"
+   ],
+   [
+    "Двойной сбор позиций",
+    "order.php собирает items и отправитель собирает их заново — дублирование логики и лишний запрос",
+    "Низкий"
+   ],
+   [
+    "CONNECTTIMEOUT = 2",
+    "Иногда не хватает на DNS: в логе был «Resolving timed out»",
+    "Низкий"
+   ],
+   [
+    "Кеширование статусов",
+    "ЛК делает запрос к ИС на каждую загрузку страницы",
+    "Низкий"
+   ],
+   [
+    "Старые заявки без SiteOrderStatus",
+    "Для них статус макета всегда «Не загружен»",
+    "Низкий"
+   ],
+   [
+    "Тестовые данные",
+    "В локальной и продовой базе остались тестовые заявки и заказы",
+    "Низкий"
+   ],
+   [
+    "Неизвестное поле ID 1",
+    "В op_fields приходит ключ «1», которого нет в документации",
+    "Низкий"
+   ],
+   [
+    "Статус processing",
+    "Существует, но недостижим из интерфейса: решено, что «взял в работу» = конвертация",
+    "Низкий"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "7.4. Сознательные упрощения"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Факт вручения клиенту не отслеживается: «Выдан» = передан курьеру, для клиента — «Выполнен»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "«В доставке» показывается с момента назначения курьера, ещё до фактической передачи."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Цена изделия из просчёта берётся из заявки, а не пересчитывается по справочникам."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Доставка хранится как OrderTovar «Доставка», а не отдельным полем заказа."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Статус для сайта вычисляется, а не хранится."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "7.5. Регламент деплоя (напоминание)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Локально (Windows): git add → git commit → git push origin main."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "На сервере ИС: git pull origin main → python manage.py migrate (если были миграции) → python manage.py collectstatic --noinput (если менялись CSS/JS) → sudo systemctl restart daphne-beauty → проверить status."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "На сайте: файлы загружаются вручную через FTP/файловый менеджер; collectstatic не нужен."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В браузере: Ctrl+F5. Для favicon — иногда требуется новая вкладка или инкогнито."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "7.6. Аварийный откат"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "git log --oneline -5      # найти рабочий коммит"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "git revert <хеш>          # создать коммит, отменяющий изменения"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "git push origin main      # отправить откат"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "# затем на сервере: git pull origin main"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Документ описывает состояние системы на 16.11.2026. При начале работы в новом чате рекомендуется прикреплять его целиком."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 8. Макеты клиентов: полный цикл (18–19.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.1. Что изменилось и зачем"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "До 18.11.2026 макет можно было приложить только одним полем на весь заказ (доп. поле Moguta «Макет», name=opf_1). Это не отвечало реальному процессу: в заказе бывает несколько изделий, у каждого свой макет, и менеджеру нужно понимать, какой файл к какому изделию относится, на каком этапе проверка и что ещё должен прислать клиент."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Теперь макет — это сущность, привязанная к конкретной позиции заявки, с историей, комментариями и статусом. Файлы хранятся на стороне ИС (beauty-print.ru), а сайт bukva-a.ru только передаёт их и показывает клиенту."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Ключевые принципы"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Макет принадлежит позиции (WebOrderItem), а не заявке и не доставке."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Файлов у позиции может быть несколько: макет, правка, ссылка на внешний ресурс."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "К каждому файлу можно оставлять комментарии: отдельно «комментарий файла» (при загрузке) и «переписка» (ответы менеджера и клиента)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Видимость управляется флагом is_client_visible: внутренние заметки менеджера клиент не видит никогда — фильтр стоит в самом запросе к базе."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Файл загружается клиентом напрямую в ИС, минуя сайт: макеты бывают по 300–500 МБ, через PHP они проходили бы дважды и упирались в лимиты хостинга."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "При конвертации заявки в заказ файлы «переезжают» к изделию (orders.Product) или товару (orders.OrderTovar) и видны в карточке заказа."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.2. Модель данных"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Всё живёт в приложении web_orders — интеграционном слое. Ядро (orders) не менялось ни одной миграцией: это принципиальное решение, чтобы производственные модели не зависели от сайта."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "8.2.1. WebOrderItemFile — файл макета у позиции"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Поле",
+    "Тип / смысл"
+   ],
+   [
+    "item",
+    "FK на WebOrderItem, related_name='files'. К какой позиции относится файл."
+   ],
+   [
+    "file",
+    "FileField, путь web_orders/layouts/ГГГГ/ММ/<uuid><ext>. Имя на диске генерируется (uuid), исходное хранится отдельно."
+   ],
+   [
+    "link_url",
+    "Ссылка на внешний макет (если файл не загружали, а дали ссылку)."
+   ],
+   [
+    "comment",
+    "Комментарий, оставленный в момент загрузки файла."
+   ],
+   [
+    "kind",
+    "Тип: макет / proof / prepress / другое (KIND_CHOICES)."
+   ],
+   [
+    "author_kind",
+    "Кто приложил: client или manager."
+   ],
+   [
+    "author",
+    "Сотрудник ИС (для manager), nullable."
+   ],
+   [
+    "is_client_visible",
+    "Виден ли файл клиенту в ЛК."
+   ],
+   [
+    "original_name",
+    "Исходное имя файла («Реквизиты счёта … .pdf»)."
+   ],
+   [
+    "size",
+    "Размер в байтах (снимок на момент загрузки)."
+   ],
+   [
+    "content_type",
+    "MIME-тип."
+   ],
+   [
+    "order_product",
+    "FK на orders.Product — заполняется при конвертации."
+   ],
+   [
+    "order_tovar",
+    "FK на orders.OrderTovar — для позиций без просчёта."
+   ],
+   [
+    "created_at",
+    "Дата загрузки."
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Свойства display_name и display_size решают проблему «показывать uuid и 0 байт»: если original_name или size не заполнены, значения берутся из хранилища."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "8.2.2. WebOrderItemFileComment — переписка по файлу"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Поле",
+    "Смысл"
+   ],
+   [
+    "file",
+    "FK на WebOrderItemFile, related_name='comments'."
+   ],
+   [
+    "text",
+    "Текст комментария (до 5000 символов)."
+   ],
+   [
+    "author_kind",
+    "client или manager. Определяется по факту авторизации, а не приходит из формы — иначе клиент выдал бы себя за менеджера."
+   ],
+   [
+    "author",
+    "Сотрудник ИС (для manager)."
+   ],
+   [
+    "is_client_visible",
+    "Виден ли комментарий клиенту."
+   ],
+   [
+    "created_at",
+    "Дата."
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "8.2.3. WebOrderPendingFile — промежуточные файлы до оформления заказа"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Клиент прикладывает макет на странице оформления заказа ДО того, как заявка создана. В этот момент в ИС нет ни заявки, ни позиции — файл некуда прикрепить. Поэтому он лежит в «промежуточной» таблице и ждёт заявку."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Поле",
+    "Смысл"
+   ],
+   [
+    "cart_token",
+    "Идентификатор корзины, выданный сайту вместе с токеном загрузки."
+   ],
+   [
+    "line_uid",
+    "Ключ строки корзины на сайте (для отладки и сопоставления)."
+   ],
+   [
+    "file / link_url / comment / kind",
+    "Те же данные, что и у файла позиции."
+   ],
+   [
+    "original_name / size / content_type",
+    "Снимок метаданных на момент загрузки."
+   ],
+   [
+    "created_at",
+    "Дата загрузки; по ней работает очистка брошенных корзин."
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Когда сайт присылает заявку, ИС находит промежуточные файлы по cart_token, переносит их в WebOrderItemFile нужной позиции и удаляет промежуточные записи. Физические байты не копируются: переносится ссылка на файл в хранилище."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "8.2.4. WebOrderItem.layout_status — статус макета позиции"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Код",
+    "Подпись для клиента",
+    "Смысл"
+   ],
+   [
+    "not_loaded",
+    "Не загружен",
+    "Макет ещё не прислали."
+   ],
+   [
+    "checking",
+    "На проверке",
+    "Клиент прислал, идёт проверка."
+   ],
+   [
+    "checked",
+    "Проверен",
+    "Можно печатать."
+   ],
+   [
+    "errors",
+    "Содержит ошибки",
+    "Нужна правка от клиента."
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Статус ставится на ПОЗИЦИЮ, а не на заявку: в одной заявке макеты проверяются по отдельности, и общий статус скрывал бы, что половина уже готова."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.3. Путь файла: клиент → ИС"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Сценарий целиком, шаг за шагом. Нумерация важна: именно в этом порядке всё и работает, перестановка ломает сопоставление."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Клиент открывает /order. Компонент корзины (components/cart/cart.php) создаёт в сессии сайта beauty_cart_token — случайные 32 hex-символа. Токен один на корзину и переживает перезагрузки страницы."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Сайт запрашивает у ИС подписанный токен загрузки: серверный POST на /web-orders/api/site/upload-token/ с заголовком X-Sender-Token (секрет BUKVA_SENDER_TOKEN из .env ИС). ИС возвращает token и expires_at."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Токен кэшируется в сессии сайта на время жизни (24 часа по умолчанию, WEB_ORDER_UPLOAD_TOKEN_TTL_HOURS), с запасом 60 секунд, чтобы не получить токен, истекающий прямо во время загрузки."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Под строкой каждой позиции на /order выводится блок «Приложить макет»: кнопка, скрытый input[type=file], поле комментария, полоса прогресса, список уже загруженных файлов. Блок есть только на странице заказа (URL::isSection('order')), в обычной корзине его нет."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Клиент выбирает файл. Скрипт components/cart/cart.upload.js проверяет расширение и размер ДО отправки (чтобы 300 МБ .exe не уходили на сервер), затем отправляет XHR напрямую на https://beauty-print.ru/web-orders/api/site/upload/ с заголовком X-Upload-Token."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "ИС проверяет подпись токена и срок, размер и расширение, и создаёт WebOrderPendingFile. В ответ уходит id, имя, размер и download_url."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Скрипт запоминает id файла по номеру позиции (data-beauty-index) и рисует строку файла без перезагрузки страницы. Клиент может приложить несколько файлов и убрать ошибочно выбранный (крестик) — до оформления заказа."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "При отправке формы заказа скрипт подкладывает в неё скрытые поля: beauty_cart_token и beauty_files[<номер позиции>][]. Они уходят вместе с формой на сайт."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Контроллер заказа сайта (mg-core/controllers/order.php) создаёт заказ штатным addOrder(), а отправщик (mg-core/script/web_orders_sender.php) добавляет в payload заявки cart_token и в каждую позицию — file_ids."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "ИС в api_receive_order создаёт заявку и позиции; для каждой позиции вызывает _attach_pending_files(item, cart_token, file_ids): берёт только те промежуточные файлы, что относятся к этой же корзине, создаёт WebOrderItemFile с author_kind=client, is_client_visible=True, переносит имя файла в хранилище и удаляет промежуточную запись."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Позиция получает mark_layout_checking(): статус макета становится «на проверке». Файл сразу виден менеджеру в /web-orders/."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Сопоставление по line_uid (обновлено 22.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Сначала сопоставление шло по номеру позиции: в order_content не было ключа строки корзины, а порядок позиций совпадал с порядком строк на /order. С 21.11.2026 line_uid сохраняется в заказе и передаётся в заявку, поэтому файлы привязываются по устойчивому ключу, а не по индексу."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Для старых позиций без ключа остаётся запасной путь — сопоставление по порядку; такие файлы не теряются. Подробное устройство цепочки — в главе 13."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "CORS и почему он был нужен"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Загрузка идёт с bukva-a.ru на beauty-print.ru — это кросс-доменный запрос, а заголовок X-Upload-Token делает его «непростым». Браузер сначала отправляет предварительный OPTIONS и требует явного разрешения."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Изначально эндпоинт отвечал без CORS-заголовков, и Chrome блокировал запрос с ошибкой «blocked by CORS policy». Решение: в web_orders/views.py добавлена обёртка _beauty_cors(response) и публичная функция api_site_order_upload, которая обрабатывает OPTIONS и проставляет заголовки на все ответы:"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Заголовок",
+    "Значение"
+   ],
+   [
+    "Access-Control-Allow-Origin",
+    "https://bukva-a.ru"
+   ],
+   [
+    "Access-Control-Allow-Headers",
+    "X-Upload-Token, Content-Type"
+   ],
+   [
+    "Access-Control-Allow-Methods",
+    "POST, OPTIONS"
+   ],
+   [
+    "Access-Control-Max-Age",
+    "86400"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "Ограничения на файлы"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Параметр",
+    "Значение",
+    "Где задаётся"
+   ],
+   [
+    "Максимальный размер",
+    "512 МБ",
+    "WEB_ORDER_MAX_FILE_SIZE (settings.py)"
+   ],
+   [
+    "Разрешённые расширения",
+    ".pdf .ai .eps .cdr .indd .psd .zip .rar .7z .jpg .jpeg .png .tif .tiff .svg",
+    "WEB_ORDER_ALLOWED_FILE_EXTENSIONS"
+   ],
+   [
+    "Память под multipart",
+    "25 МБ",
+    "FILE_UPLOAD_MAX_MEMORY_SIZE и DATA_UPLOAD_MAX_MEMORY_SIZE"
+   ],
+   [
+    "nginx",
+    "client_max_body_size 512m, client_body_timeout 300s",
+    "конфиг сайта beauty-print.ru"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверка размера и расширения выполняется дважды: в браузере (чтобы не гнать мусор по сети) и на ИС (единственная проверка, которой можно доверять)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.4. Работа менеджера в /web-orders/"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Карточка позиции в заявке содержит: список файлов (плашка типа, имя, размер, дата, автор), переписку по каждому файлу, форму загрузки и выпадающий список статуса макета."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Загрузка менеджером"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Поля: тип файла (макет / proof / prepress / другое), файл ИЛИ ссылка, комментарий, галочка «клиенту»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Прогресс показывается через xhr.upload.onprogress; по завершении строка файла вставляется в список без перезагрузки страницы (buildFileNode в upload.js)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Если позиция уже сконвертирована в заказ, новый файл наследует привязку к изделию/товару у других файлов этой позиции — иначе он не появился бы в карточке заказа."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Файлы, загруженные менеджером, НЕ меняют статус макета: решение принимает он сам."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Скачивание"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ссылка ведёт на /web-orders/files/<id>/download/, а не на /media/. Эндпоинт отдаёт файл через FileResponse с заголовком Content-Disposition и исходным именем (Django кодирует кириллицу через filename*)."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Причины три: на диске файлы лежат под uuid (иначе два «макет.pdf» затирают друг друга, а имя от пользователя нельзя пускать в путь); прямая ссылка на /media/ доступна любому, кто её узнал; браузер сохраняет файл под человеческим именем."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Комментарии и удаление"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Комментарий файла (поле comment) — то, что написали при загрузке."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Переписка (WebOrderItemFileComment) — кнопка «Ответить» под файлом; комментарии бывают открытыми клиенту и внутренними, с плашкой «внутренний»."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Удаление файла — кнопка «×», своя модалка подтверждения в стиле ИС (window.confirm не стилизуется), затем POST и красное уведомление «Файл удалён» (удаление данных, зелёный цвет тут путает)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Физический файл удаляется вместе с записью, чтобы не копить «осиротевшие» макеты."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.5. Статус макета позиции"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Статус меняется двумя путями: автоматически при загрузке клиентом и вручную менеджером."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Автоматически (WebOrderItem.mark_layout_checking):"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Было",
+    "Стало",
+    "Почему"
+   ],
+   [
+    "не загружен",
+    "на проверке",
+    "клиент прислал макет, надо смотреть"
+   ],
+   [
+    "содержит ошибки",
+    "на проверке",
+    "клиент прислал исправленный вариант"
+   ],
+   [
+    "проверен",
+    "на проверке",
+    "макет изменился, прежняя проверка не действует"
+   ],
+   [
+    "на проверке",
+    "на проверке",
+    "без изменений"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Правило «любая новая правка клиента = на проверке» защищает от печати старого утверждённого макета, когда рядом уже лежит свежий, ещё не смотренный."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Вручную — выпадающий список у позиции (api_set_item_layout_status). Менеджер ставит «проверен», «содержит ошибки» или возвращает «не загружен», если файл удалён."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Сводный статус заявки"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Для карточки заказа и для сайта статус считается по всем позициям (services.get_order_layout_status):"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "есть хотя бы одна «содержит ошибки» → «содержит ошибки»;"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "все позиции «проверен» → «проверен»;"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "есть «на проверке» → «на проверке»;"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "иначе → «не загружен»."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ошибки важнее всего: если хоть один макет нельзя печатать, заказ в работу не пойдёт, и клиент должен это видеть."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.6. Конвертация: файлы уходят в изделие или товар"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В web_orders/services.py при конвертации заявки в заказ файлы привязываются к созданным объектам:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Позиция с просчётом (code = PR-N): после add_product_to_order() выполняется item.files.update(order_product=product)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Позиция без просчёта (товар каталога): созданный OrderTovar сохраняется в переменную, затем item.files.update(order_tovar=tovar)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Связь с позицией заявки при этом сохраняется: заявка остаётся историей, заказ — рабочей сущностью."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.7. Карточка заказа /orders/"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Файлы показываются под позицией: плашка типа, имя (ссылка на скачивание), размер, плашка «внутренний», комментарий файла и вся переписка."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ВАЖНО про архитектуру шаблона: orders/templates/orders/sections/_order_rows.html содержит ЧЕТЫРЕ почти одинаковых секции (В работе / Приняты / Готовы / Выполнено). Правка, сделанная в одной секции, не видна в остальных — на этом уже потеряли время: файлы появились только у заказов в статусе «В работе»."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Решение: общий код вынесен в два include-шаблона, которые подключены во всех четырёх секциях:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "orders/sections/_files_product.html — файлы изделия (переменная product);"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "orders/sections/_files_tovar.html — файлы товара (переменная tovar)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.8. Личный кабинет клиента (/personal)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ЛК показывает макеты и переписку по каждому заказу. Данные берутся из ИС одним запросом на страницу, вместе со статусами."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Эндпоинт client/files"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "POST /web-orders/api/client/files/ — вызывается сайтом (серверная часть) с заголовком X-Beauty-Secret и списком номеров заказов:"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "{\"order_numbers\": [\"M-01074\", \"M-01073\"]}"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ответ содержит позиции, файлы и переписку. Отдаются ТОЛЬКО записи с is_client_visible=True — и файлы, и комментарии; фильтр стоит в самом запросе к базе, а не в шаблоне."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Подписанные ссылки на скачивание"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Эндпоинт /web-orders/files/<id>/download/ закрыт @login_required, поэтому клиенту он недоступен. Решение: ИС генерирует подписанную ссылку."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Параметр",
+    "Значение"
+   ],
+   [
+    "Формат токена",
+    "base64url(payload).hex(hmac_sha256(payload))"
+   ],
+   [
+    "payload",
+    "{\"fid\": <id файла>, \"exp\": <unix-время>}"
+   ],
+   [
+    "Срок жизни",
+    "1 час"
+   ],
+   [
+    "Секрет",
+    "WEB_ORDER_UPLOAD_SECRET, иначе BUKVA_SENDER_TOKEN"
+   ],
+   [
+    "Проверка",
+    "hmac.compare_digest + сверка fid из токена с id в URL"
+   ],
+   [
+    "Альтернатива доступа",
+    "сотрудник ИС — по логину (redirect на /login/)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ссылка формируется от константы WEB_ORDER_PUBLIC_BASE_URL (https://beauty-print.ru), а не через request.build_absolute_uri(): ИС стоит за nginx и считает схему http, из-за чего клиент на https-странице получал ссылку http://, а браузер блокировал скачивание как mixed content."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Скачивание без мигания страницы"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Обычная ссылка с target=_blank открывает вкладку, браузер получает файл и закрывает её — визуально это выглядит как перезагрузка. Решение: перехват клика в history.php и загрузка через скрытый iframe; страница остаётся на месте, виден только значок загрузки."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Загрузка правки из ЛК"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Клиент может приложить новый макет к уже существующей позиции. Для этого в ответ client/files добавлены upload_token и upload_expires_at на каждую позицию — иначе ЛК делал бы отдельный запрос на каждую позицию каждого заказа."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Токен привязан к заказу и позиции (make_order_upload_token: поля on и iid). Браузер отправляет файл на /web-orders/api/site/order-upload/ с заголовком X-Upload-Token; ИС проверяет, что позиция принадлежит именно этому заказу, создаёт WebOrderItemFile с author_kind=client и вызывает mark_layout_checking()."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Позиции БЕЗ файлов тоже попадают в ответ client/files: именно к ним клиент прикладывает первый макет («Макет ещё не приложен»)."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "После загрузки файл появляется в блоке сразу, без перезагрузки страницы, и аккордеон заказа остаётся раскрытым."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.9. Безопасность"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Механизм",
+    "Где",
+    "Что защищает"
+   ],
+   [
+    "X-Sender-Token + hmac.compare_digest",
+    "api_receive_order, api_site_upload_token",
+    "приём заявок и выдачу токенов; только сервер сайта"
+   ],
+   [
+    "X-Beauty-Secret + hmac.compare_digest",
+    "api_site_statuses, api_client_files, api_site_order_upload_token",
+    "чтение статусов и файлов, выдачу токенов на загрузку"
+   ],
+   [
+    "BUKVA_ALLOWED_IPS",
+    "эндпоинты сайта",
+    "дополнительно ограничивает IP (в проде 185.84.108.230)"
+   ],
+   [
+    "Подписанные токены загрузки",
+    "api_site_upload_file",
+    "только загрузка, только для своей корзины, срок 24 ч"
+   ],
+   [
+    "Подписанные токены заказа",
+    "order-upload",
+    "только своя позиция, срок 1 ч"
+   ],
+   [
+    "Подписанные ссылки",
+    "download",
+    "конкретный файл, срок 1 ч"
+   ],
+   [
+    "CORS-whitelist",
+    "upload/order-upload",
+    "только origin https://bukva-a.ru"
+   ],
+   [
+    "Закрытый /media/web_orders/layouts|pending",
+    "nginx",
+    "прямой доступ к макетам по угаданному пути"
+   ],
+   [
+    "@login_required",
+    "/web-orders/ и все менеджерские API",
+    "доступ сотрудников"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Счета (media/web_orders/invoices/) пока НЕ закрыты: на них ссылается ЛК сайта по прямой ссылке. Это осознанный долг — закрывать вместе с переходом на подписанные ссылки для счетов."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.10. Эксплуатация"
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "nginx (сайт beauty-print.ru, ispmanager)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В блоке server { listen 443 } добавлены директивы для больших файлов:"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "client_max_body_size 512m;   # дефолт 1 МБ давал 413 на макеты\nclient_body_timeout 300s;    # дефолт 60 с мало для 500 МБ\nclient_body_buffer_size 1m;  # всё, что больше, nginx пишет во временный файл"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверка: nginx -t && systemctl reload nginx && nginx -T | grep client_max_body_size"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Дополнительно закрыт прямой доступ к макетам (location ^~ с return 404). Проверка: curl вернёт 404 на /media/web_orders/layouts/, а скачивание через /web-orders/files/… продолжает работать."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Cron: очистка промежуточных файлов"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Клиент может приложить файл и не оформить заказ: брошенные корзины копят файлы по сотни мегабайт. Команда web_orders/management/commands/cleanup_pending_files.py удаляет записи старше N дней вместе с файлами."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Задание создано файлом /etc/cron.d/beauty-cleanup-files:\n\n0 4 * * * root cd /var/www/www-root/data/www/beauty-print.ru && ./venv/bin/python manage.py cleanup_pending_files >> /var/log/beauty-cleanup-files.log 2>&1"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ручной запуск: manage.py cleanup_pending_files [--days 7] [--dry-run]."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Переменные окружения (.env на ИС)"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Переменная",
+    "Назначение"
+   ],
+   [
+    "BUKVA_SENDER_TOKEN",
+    "приём заявок и выдача токенов загрузки; должен совпадать с BEAUTY_SENDER_TOKEN на сайте"
+   ],
+   [
+    "BUKVA_API_SECRET",
+    "чтение статусов и файлов (X-Beauty-Secret); совпадает с BEAUTY_API_SECRET на сайте"
+   ],
+   [
+    "BUKVA_ALLOWED_IPS",
+    "allowlist IP сайта"
+   ],
+   [
+    "WEB_ORDER_UPLOAD_SECRET",
+    "секрет подписи токенов (если пусто — используется BUKVA_SENDER_TOKEN)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.11. Список эндпоинтов web_orders по макетам"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Метод и путь",
+    "Авторизация",
+    "Назначение"
+   ],
+   [
+    "POST /web-orders/api/site/upload-token/",
+    "X-Sender-Token",
+    "токен загрузки для корзины"
+   ],
+   [
+    "POST /web-orders/api/site/upload/",
+    "X-Upload-Token + CORS",
+    "прямая загрузка файла клиентом до оформления заказа"
+   ],
+   [
+    "POST /web-orders/api/receive/",
+    "X-Sender-Token",
+    "приём заявки; привязка промежуточных файлов"
+   ],
+   [
+    "POST /web-orders/api/item/<id>/files/upload/",
+    "login",
+    "загрузка файла менеджером"
+   ],
+   [
+    "POST /web-orders/api/item/<id>/layout-status/",
+    "login",
+    "ручная смена статуса макета"
+   ],
+   [
+    "POST /web-orders/api/file/<id>/comments/add/",
+    "login",
+    "комментарий к файлу"
+   ],
+   [
+    "GET /web-orders/files/<id>/download/",
+    "login ИЛИ ?token=",
+    "скачивание с исходным именем"
+   ],
+   [
+    "POST /web-orders/files/<id>/delete/",
+    "login",
+    "удаление файла"
+   ],
+   [
+    "POST /web-orders/api/client/files/",
+    "X-Beauty-Secret + IP",
+    "макеты и переписка для ЛК"
+   ],
+   [
+    "POST /web-orders/api/site/order-upload-token/",
+    "X-Beauty-Secret",
+    "токен на загрузку правки к позиции"
+   ],
+   [
+    "POST /web-orders/api/site/order-upload/",
+    "X-Upload-Token + CORS",
+    "загрузка правки из ЛК"
+   ],
+   [
+    "POST /web-orders/api/order/<id>/site-status/",
+    "login",
+    "сохранение ссылки на оплату и PDF счёта (валидация URL и PDF до 20 МБ)"
+   ],
+   [
+    "GET /web-orders/invoices/<id>/download/?token=",
+    "подписанный токен (scope inv, 1 час)",
+    "скачивание счёта с исходным именем; прямой /media/ закрыт в nginx"
+   ],
+   [
+    "POST /web-orders/api/site/customer-type/",
+    "X-Beauty-Secret + IP",
+    "смена типа плательщика с сайта (физ/юр), чтобы ИС не расходилась с ЛК"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.12. Файлы на сайте bukva-a.ru (что менялось)"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Файл",
+    "Что сделано"
+   ],
+   [
+    "mg-plugins/beauty-price-updater/config.php",
+    "добавлены BEAUTY_UPLOAD_TOKEN_URL и BEAUTY_SENDER_TOKEN"
+   ],
+   [
+    "mg-plugins/beauty-price-updater/config-upload.php",
+    "НОВЫЙ файл: настройки загрузки отдельно от config.php (см. 8.13)"
+   ],
+   [
+    "components/cart/cart.php",
+    "cart_token, получение токена загрузки, скрытые поля, блок «Приложить макет» под строкой позиции (только /order)"
+   ],
+   [
+    "components/cart/cart.upload.js",
+    "НОВЫЙ файл: загрузка напрямую в ИС, прогресс, проверки, вставка строки без перезагрузки. Дополнение 22.11.2026: загрузка и скрытые поля переведены с номера позиции на line_uid; временная диагностика удалена."
+   ],
+   [
+    "components/cart/cart.css",
+    "стили блока загрузки"
+   ],
+   [
+    "components/order/form/custom.php",
+    "УДАЛЕНО поле «Макет» (opf_1): дублировало позиционные макеты и путало клиента"
+   ],
+   [
+    "mg-core/script/web_orders_sender.php",
+    "в payload добавлены cart_token и file_ids у позиций. Дополнение 22.11.2026: в позиции заявки передаётся line_uid из order_content."
+   ],
+   [
+    "components/personal/history/history.php",
+    "блок «Макеты» в ЛК: файлы, комментарии, скачивание через iframe, загрузка правки. Дополнение 22.11.2026: макеты выводятся внутри карточки изделия, сопоставление по line_uid, отдельный блок «Макеты без привязки к позиции»."
+   ],
+   [
+    "mg-plugins/beauty-price-updater/index.php",
+    "метод fetchOrderFiles(): запрос client/files с X-Beauty-Secret"
+   ],
+   [
+    "mg-core/models/order.php",
+    "addOrder() пишет line_uid в каждую позицию order_content — ключ строки корзины для устойчивой привязки макетов (глава 13)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.13. Грабли, на которые уже наступили"
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Конфиг плагина не подхватывался (opcache)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Константы BEAUTY_UPLOAD_TOKEN_URL и BEAUTY_SENDER_TOKEN добавили в mg-plugins/beauty-price-updater/config.php, файл на диске содержал ключ, но в PHP константы не появлялись: диагностика показывала «файл содержит ключ, а define не сработал». Причина — opcache держал старую версию файла. Перезапуска PHP-FPM в панели Majordomo нет, поэтому решение — отдельный файл config-upload.php: новый файл не может быть в старом кэше, к тому же он подключается по СВОИМ константам, а не по BEAUTY_API_URL."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "HTML-комментарии вырезаются"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Диагностику сначала выводили HTML-комментарием — Moguta их вырезает при отдаче страницы. Наблюдать надо через скрытое поле (оно сохраняется) или лог."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Прямой доступ к /media/"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Файлы макетов лежали в media/web_orders/ и отдавались nginx напрямую: любой, кто узнал путь, скачал бы чужой макет. Закрыто location ^~ с return 404."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Расхождение sequence (duplicate key)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "При включении ламинации выскочило «duplicate key calculator_laminate_pkey (id)=(175)». Причина не в коде: после восстановления дампа последовательность id отстала от MAX(id). Лечение: setval(pg_get_serial_sequence(...), MAX(id)). Такое стоит проверять на всех таблицах после любого восстановления базы."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "8.14. Что осталось по макетам"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Счета закрыты так же, как макеты: подписанные ссылки и запрет /media/web_orders/invoices/ в nginx (сделано 21.11.2026, глава 11)."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Переход с номера позиции на line_uid выполнен 21–22.11.2026 (глава 13): ключ доходит от корзины до позиции заявки и до личного кабинета."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Уведомление менеджеру сделано 22.11.2026: WebSocket-событие file_added, тост и обновление списка (глава 13). Письмо не понадобилось."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "Массовая выгрузка макетов по заказу (архивом) — если понадобится производству."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 9. Расчёт цен: исправление переключения режима печати (20.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "9.1. Симптом"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В многостраничном просчёте с двумя печатными компонентами цена вела себя непредсказуемо при переключении «Односторонняя ↔ Двусторонняя». Последовательность, которую воспроизвёл заказчик:"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Действие",
+    "Цена до исправления"
+   ],
+   [
+    "4 страницы, двусторонняя",
+    "10 444,30 ₽"
+   ],
+   [
+    "8 страниц",
+    "12 893,40 ₽ (верно)"
+   ],
+   [
+    "односторонняя",
+    "9 914,20 ₽ (верно)"
+   ],
+   [
+    "двусторонняя",
+    "19 258,40 ₽ (ОШИБКА, должно быть 12 893,40 ₽)"
+   ],
+   [
+    "4 страницы",
+    "10 444,30 ₽"
+   ],
+   [
+    "8 страниц",
+    "12 893,40 ₽"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Иногда цена становилась правильной только после ручного нажатия «Пересчитать». Отсюда и ощущение «не всегда корректно пересчитывает»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "9.2. Причина"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "При переключении режима фронтенд вызывает POST /calculator/update-print-component/. В обработчике для поля printing_mode выполнялось ровно две строки: component.printing_mode = field_value и component.refresh_total_price(). То есть менялся флаг, а всё, что зависит от количества листов, оставалось прежним."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "У многостраничной печати количество листов хранится отдельно (VichisliniyaMultipageModel.sheet_count) и зависит от режима: при дуплексе на физический лист помещается вдвое больше страниц, значит листов вдвое меньше. Пересчитывается эта цифра только внутри multipage.save()."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Кнопка «Пересчитать» вызывает multipage/save/, где цепочка правильная: obj.save() (пересчёт листов) → component.recalculate_price() (новая цена за лист по новой ступени интерполяции) → save() каждой доп. работы."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Почему ошибка проявлялась «не всегда»"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Для односторонних (немиогостраничных) компонентов переключение работало: дуплекс влияет только на runs_count = листы × коэффициент двусторонности, а это учитывает refresh_total_price(). Поэтому там цена менялась сразу."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Вторая, более тонкая причина"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Первая версия исправления добавила пересчёт листов, но ошибка осталась: calculate_sheet_count() читает режим печати из СВЯЗАННОГО КОМПОНЕНТА, прочитанного из базы, а новый режим на тот момент был только в памяти. Расчёт шёл по старому режиму — то есть та же ошибка, но этажом ниже."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Именно поэтому локальный тест «на один переключатель» показывал корректные цифры: в базе уже стоял нужный режим, и память совпадала с базой. Дефект воспроизводится только при переключении ИЗ ПРОТИВОПОЛОЖНОГО режима."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "9.3. Что исправлено"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Файлы calculator/views.py и calculator/models_list_proschet.py."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "1. Помощник _recalculate_component_dependents(component)"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Выполняет цепочку в правильном порядке:"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "component.save() и refresh_from_db() — фиксируем режим в БД ДО пересчёта (ключевая правка);"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "multipage.print_component = component и multipage.save() — пересчёт листов по новому режиму (явная подстановка компонента, чтобы не взялась старая версия из кеша);"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "component.recalculate_price() — цена за лист по новой ступени и итог;"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "сохранение каждой доп. работы (work.save) — их цена зависит от листов;"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "ламинация: recalculate_price(sheet_count) и save(), если она включена."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "2. Вызов в update_print_component"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В ветке printing_mode добавлена проверка mode_changed и вызов помощника только при фактической смене режима (лишние пересчёты не нужны)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "3. Условие в PrintComponent.save()"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Раньше цена за лист пересчитывалась только при смене принтера или типа печати. Теперь в условие добавлен printing_mode: цена за лист зависит от количества листов, а листы — от режима. Это закрывает пути, которые идут не через update-print-component (админка, массовый пересчёт, шаблоны)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "9.4. Как проверять"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Эталон после исправления (8 страниц, А5 148×210, вылеты 4 мм, Xerox DC252, Меловка глянцевая 150, цветная):"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Режим",
+    "Листов",
+    "Цена за лист",
+    "Итого по компоненту"
+   ],
+   [
+    "Односторонняя",
+    "190",
+    "29,70 ₽",
+    "7 056,60 ₽"
+   ],
+   [
+    "Двусторонняя",
+    "95",
+    "31,18 ₽",
+    "6 631,00 ₽"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверка в интерфейсе: переключить режим несколько раз подряд и убедиться, что цена возвращается к одному и тому же значению без «Пересчитать»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "9.5. Сверка итога компонента: расхождения нет"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "При разборе скриншотов возникло подозрение, что «Итого по компоненту» не равно сумме «Печать» и «Бумага»: для 95 листов виделось 6 310 ₽ вместо 6 631 ₽. Расхождение не подтвердилось — это была ошибка чтения мелкого шрифта на снимке экрана, а не дефект расчёта."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверка по данным: 31,18 ₽/лист × 190 прогонов (95 листов × коэффициент двусторонности 2) = 5 924,20 ₽; бумага 7,44 ₽ × 95 листов = 706,80 ₽; сумма = 6 631,00 ₽ — ровно столько и лежит в total_circulation_price. После деплоя исправления достаточно один раз сверить на экране, что итог равен «Печать + Бумага»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "9.6. Проверка и лечение sequence после восстановления базы"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Симптом: «повторяющееся значение ключа нарушает ограничение уникальности calculator_laminate_pkey, Ключ (id)=(175) уже существует» при создании записи."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Диагностика: SELECT last_value FROM calculator_laminate_id_seq дал 175, а MAX(id) = 232. Postgres выдавал уже занятые id."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Лечение: SELECT setval('calculator_laminate_id_seq', (SELECT COALESCE(MAX(id),1) FROM calculator_laminate));"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "ВАЖНО: после любого восстановления дампа стоит пройтись по всем таблицам и выровнять последовательности — иначе такие ошибки будут всплывать в разных местах и выглядеть как «баг в коде»."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 10. Обновление регламента и бэклог (20.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "10.1. Деплой: что добавилось"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "К прежнему регламенту добавились миграции web_orders 0006–0008 и новая статика."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Локально: git add <явные пути> → git commit → git push origin main. НЕ добавлять dump_docx.py и build_global_doc.py."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Сервер ИС: cd /var/www/www-root/data/www/beauty-print.ru && source venv/bin/activate && git pull origin main && python manage.py migrate web_orders && python manage.py collectstatic --noinput && sudo systemctl restart daphne-beauty"
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Проверка: systemctl status daphne-beauty | head -n 6 (active running), в выводе collectstatic не должно быть «0 files» для изменённой статики."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Сайт: файлы правятся вручную (FTP/файловый менеджер), collectstatic не нужен. После правки PHP-файлов — Ctrl+F5 в браузере."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "nginx: после правки конфига nginx -t && systemctl reload nginx."
+ },
+ {
+  "type": "p",
+  "style": "List Number",
+  "text": "Если менялись эндпоинты — быстрая проверка curl с нужным заголовком (X-Sender-Token или X-Beauty-Secret)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 3",
+  "text": "Миграции web_orders в этом цикле"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Миграция",
+    "Что добавляет"
+   ],
+   [
+    "0006",
+    "WebOrderItemFile и WebOrderItemFileComment (файлы макетов и переписка)"
+   ],
+   [
+    "0007",
+    "WebOrderPendingFile (промежуточные файлы до оформления заказа)"
+   ],
+   [
+    "0008",
+    "WebOrderItem.layout_status (статус макета позиции)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "10.2. Бэклог на текущий момент"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Задача",
+    "Статус"
+   ],
+   [
+    "Единая нумерация заказов (10001+, один номер везде)",
+    "обсуждено концептуально"
+   ],
+   [
+    "Счета: подписанные ссылки вместо прямого /media/",
+    "сделано 21.11.2026 (см. главу 11)"
+   ],
+   [
+    "Сверка на экране: итог компонента = печать + бумага",
+    "проверить после деплоя исправления цен"
+   ],
+   [
+    "Проверка последовательностей после восстановления базы",
+    "сделано: команда check_sequences; прод проверен 20.11 — чисто"
+   ],
+   [
+    "Уведомление менеджеру о правке макета от клиента",
+    "сделано 22.11.2026: WebSocket-событие file_added (см. главу 13)"
+   ],
+   [
+    "Мелочи: MAX_COUNT_CART (проверено: 50, менять не нужно), синий глобус на проде, .gitignore для служебных скриптов",
+    "частично"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "10.3. Проверка последовательностей после восстановления базы"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Зачем: в Postgres счётчик первичного ключа (sequence) — отдельный объект, он не выводится из данных. Если дамп содержит только данные (pg_dump --data-only, выгрузка в CSV, manage.py loaddata), строки вставляются с явными id, а счётчик остаётся на старом значении. Следующая вставка получает занятый id и падает с ошибкой duplicate key value violates unique constraint."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Использование (команда в counter/management/commands/check_sequences.py):\n    python manage.py check_sequences        # только показать расхождения\n    python manage.py check_sequences --fix  # показать и выровнять счётчики"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Данные команда не меняет — правится только состояние последовательностей (setval по MAX(id)). После --fix выполняется повторная проверка и печатается результат. Если СУБД не PostgreSQL, команда честно сообщает об этом и завершается без действий."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверено на практике: после восстановления локальной копии базы с прода отставали 32 последовательности из 64. На проде в тот же день проверка показала 61 последовательность без расхождений — то есть проблема не в самой базе, а в способе восстановления. Обычный pg_dump сохраняет состояние счётчиков, а дамп «только данные» и loaddata из Django — нет."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверка работоспособности лечения: счётчик calculator_additionalwork_id_seq искусственно занизили на 5, команда обнаружила расхождение (last_value=757 при max(id)=762), --fix выровнял, повторная проверка дала «Расхождений нет»."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Регламент после восстановления базы: восстановить → python manage.py check_sequences → при находках check_sequences --fix → только потом запускать приложение. Проверка занимает секунды и снимает целый класс ошибок, которые иначе выглядят как «баг в коде»."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Документ дополнен 20.11.2026: добавлены главы 8–10 (макеты клиентов, исправление расчёта цен, обновлённый регламент). Прежние главы 0–7 оставлены без изменений."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 11. Счета и ссылка на оплату (21.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.1. Задача"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Менеджер выставляет клиенту документы на оплату, а клиент должен увидеть их в личном кабинете сайта, не звоня и не ожидая письма. Документов два вида:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "для физического лица — ссылка на оплату, которую менеджер формирует в ЮKassa вручную;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "для юридического лица — PDF со счётом, который готовит бухгалтерия."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "До этой главы оба документа существовали только «в переписке»: менеджер отправлял их почтой или в мессенджере, а клиент не видел их в заказе. Плюс сам файл счёта лежал бы в /media/, то есть был бы доступен любому, кто знает путь."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.2. Что нового в данных: модель SiteOrderStatus"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Модель web_orders.SiteOrderStatus уже существовала: в ней жил статус макета для сайта. В неё добавлены три вещи — ссылка на оплату, файл счёта и дата обновления."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Поле",
+    "Тип",
+    "Назначение"
+   ],
+   [
+    "pay_link",
+    "CharField(max_length=500), пустая строка по умолчанию",
+    "Ссылка на оплату (ЮKassa) для физических лиц. Может быть пустой."
+   ],
+   [
+    "invoice_file",
+    "FileField(upload_to=\"web_orders/invoices/\"), null=True, blank=True",
+    "PDF со счётом для юридических лиц. Путь внутри MEDIA_ROOT."
+   ],
+   [
+    "updated_at",
+    "DateTimeField(auto_now=True)",
+    "Когда менеджер последний раз трогал документы. Помогает понять, давно ли выставляли счёт."
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Связь с заявкой — OneToOneField с related_name=\"site_status\", удаление заявки удаляет и запись статусов. Отдельная модель выбрана осознанно: приложение orders — ядро производства, и трогать его модели ради интеграционных полей нельзя. Все данные «для сайта» живут в web_orders."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.3. Почему счёт не отдаётся напрямую из /media/"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Файл счёта содержит реквизиты, суммы и назначение платежа. Если он лежит в /media/web_orders/invoices/ и раздаётся nginx, то защищён он ровно ничем: путь угадывается, ссылка живёт вечно, отозвать её нельзя."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Поэтому файл отдаёт только Django по одноразовой подписанной ссылке, а прямой путь закрыт на уровне nginx."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ссылка собирается в свойстве invoice_download_url и содержит HMAC-подпись (scope «inv») и срок жизни 1 час;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "подпись привязана к идентификатору записи статусов, поэтому чужая ссылка не подойдёт;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в ответе Django выставляет Content-Disposition с исходным именем файла, а не uuid."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Важная деталь: ссылка строится от настроек WEB_ORDER_PUBLIC_BASE_URL, а не через request.build_absolute_uri(). Причина — сайт живёт на другом домене (bukva-a.ru), и ссылка, собранная из запроса, может получить внутренний адрес или http вместо https. Это уже приводило к неработающим ссылкам."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.4. Правило nginx: закрываем каталог счетов"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В конфигурации сайта beauty-print.ru (ispmanager) рядом с уже существующими запретами добавлено:"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "location ^~ /media/web_orders/invoices/ { return 404; }"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Правило стоит до блока location /media/, поэтому файлы счетов недоступны по прямому адресу. Проверка:"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "curl -s -o /dev/null -w \"%{http_code}\\n\" https://beauty-print.ru/media/web_orders/invoices/"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Ожидаемый ответ — 404. Такой же запрет действует для /media/web_orders/layouts/ и /media/web_orders/pending/: макеты клиентов тоже не должны раздаваться напрямую."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.5. Интерфейс менеджера: карточка заявки"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В /web-orders/ у каждой заявки появился блок «Оплата и счёт для клиента»:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "поле «Ссылка на оплату» — вставляется адрес ЮKassa;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "поле «Счёт (PDF)» — выбор файла, подсказка «PDF, до 20 МБ»;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "строка «Текущий счёт» — имя загруженного файла и ссылка на скачивание;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "кнопка «Сохранить» и отметка «Сохранено» после успешной записи."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Сохранение идёт через FormData на POST /web-orders/api/order/<id>/site-status/ и не перезагружает страницу. После ответа обновляется ссылка «Текущий счёт», чтобы менеджер сразу видел результат."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проверки на сервере (views.api_update_site_status):"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Что проверяется",
+    "Правило",
+    "Что вернётся при ошибке"
+   ],
+   [
+    "Ссылка на оплату",
+    "должна начинаться с http:// или https://, длина ≤ 500",
+    "текст ошибки, ссылка не сохраняется"
+   ],
+   [
+    "Расширение файла",
+    "только .pdf",
+    "«Счёт должен быть PDF»"
+   ],
+   [
+    "Размер файла",
+    "не больше 20 МБ",
+    "сообщение с фактическим размером"
+   ],
+   [
+    "Пустые значения",
+    "пустая ссылка очищает поле, отсутствие файла его не трогает",
+    "успешное сохранение"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.6. Что видит клиент в личном кабинете"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В /personal у заказа юридического лица появляется кнопка «Скачать счёт». Она ведёт на подписанную ссылку ИС и скачивается через скрытый iframe (класс beauty-file-download) — так страница не мигает и не открывает и не закрывает лишнюю вкладку."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Физическому лицу вместо счёта показывается кнопка оплаты по ссылке из ИС. Если ссылки нет, кнопка не выводится."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.7. Грабли, на которые уже наступили"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Симптом",
+    "Причина",
+    "Решение"
+   ],
+   [
+    "Ссылка на счёт не работает на домене сайта",
+    "в ответе ИС приходил относительный путь /media/...",
+    "строить абсолютный URL от WEB_ORDER_PUBLIC_BASE_URL"
+   ],
+   [
+    "Браузер блокирует скачивание",
+    "ссылка была http:// при странице https:// (mixed content)",
+    "тот же WEB_ORDER_PUBLIC_BASE_URL с https"
+   ],
+   [
+    "При скачивании открывалась и закрывалась вкладка",
+    "target=\"_blank\" у ссылки, файл отдаётся как attachment",
+    "класс beauty-file-download и скачивание через iframe"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "11.8. Чек-лист проверки счетов"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "загрузить PDF в карточке заявки — появляется «Текущий счёт», файл скачивается;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в ЛК у юрлица есть кнопка «Скачать счёт», файл скачивается без мигания страницы;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "прямой адрес /media/web_orders/invoices/ отдаёт 404;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "ссылка с истёкшим или чужим токеном отдаёт 403/404;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "файл не-PDF и файл больше 20 МБ отклоняются с понятным сообщением."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 12. Синхронизация типа плательщика (21.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.1. Симптом"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Клиент в личном кабинете меняет способ оплаты на «физическое лицо», применяет — и после перезагрузки в модалке снова стоит «юридическое лицо». То есть изменение не закреплялось, хотя сама смена способа оплаты проходила."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.2. Причина: две системы хранили разное"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Тип плательщика хранится в двух местах:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в заказе Moguta — системное поле yur_info и дополнительное поле «Реквизиты» (ID 2);"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в заявке ИС — поле WebOrder.customer_type, которое пришло из заявки при её создании."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Контроллер личного кабинета (mg-core/controllers/personal.php) при смене на физлицо корректно очищал и yur_info, и поле «Реквизиты». Но ИС об этом не знала и продолжала отдавать customer_type = yur."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "А в шаблоне истории заказов (components/personal/history/history.php) порядок определения типа такой:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "если в заказе есть yur_info — «юрлицо»;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "иначе берём customer_type из ответа ИС;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "иначе — дополнительное поле Moguta."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "После смены на физлицо первый шаг не срабатывает (yur_info пуст), и включается второй — ИС возвращает старое значение. Внешне это выглядит как «изменение не сохранилось», хотя сохранилось оно правильно."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.3. Решение: эндпоинт обновления типа плательщика"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Добавлен эндпоинт POST /web-orders/api/site/customer-type/ — сайт сообщает ИС, что клиент сменил тип плательщика."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Элемент",
+    "Значение"
+   ],
+   [
+    "Тело запроса",
+    "{\"moguta_order_id\": 74, \"customer_type\": \"fiz\"}"
+   ],
+   [
+    "Допустимые customer_type",
+    "fiz или yur"
+   ],
+   [
+    "Авторизация",
+    "X-Beauty-Secret (BUKVA_API_SECRET) и allowlist адресов BUKVA_ALLOWED_IPS, как у статусов"
+   ],
+   [
+    "Ответ",
+    "{\"success\": true, \"moguta_order_id\": 74, \"customer_type\": \"fiz\"}"
+   ],
+   [
+    "Ошибки",
+    "401 — секрет, 403 — IP, 400 — тело, 404 — заявка не найдена, 405 — метод"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Запись в базу выполняется только если значение действительно изменилось: update_fields=[\"customer_type\"], чтобы не двигать дату обновления заявки зря."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.4. Что делает сайт"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "После сохранения типа плательщика в personal.php выполняется короткий вызов ИС (curl, таймауты 3/2 секунды, ответ не разбирается). Ошибка синхронизации не считается фатальной: клиент уже получил результат на сайте, а ИС можно поправить вручную."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Адрес вызова лежит в константе BEAUTY_CUSTOMER_TYPE_URL в конфиге плагина цен (mg-plugins/beauty-price-updater/config.php):"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "define(\"BEAUTY_CUSTOMER_TYPE_URL\", \"https://beauty-print.ru/web-orders/api/site/customer-type/\");"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Конфиг подключается по абсолютному пути и только если константы ещё не объявлены — у плагина бывает две копии (в mg-plugins/ и в mg-template/mg-plugins/), активна только одна."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.5. Почему не стали менять приоритет в ЛК"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Быстрый путь был соблазнительным: убрать ИС из расчёта типа и доверять только заказу Moguta. Но тогда ИС продолжала бы хранить неверный тип, а по нему менеджер выставляет счёт: юрлицу ушёл бы счёт, хотя клиент уже выбрал оплату картой."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Синхронизация дороже на десять строк кода, но оставляет одну правду в двух системах."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.6. Проверка"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в ЛК заказа сменить «юрлицо» на «физлицо» и применить;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "перезагрузить страницу: модалка открывается с «физлицом»;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в ИС в карточке заявки тип тоже стал «Физ. лицо»;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "вернуть «юрлицо» — синхронизация работает в обе стороны."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "12.7. Правило на будущее"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Любые данные, которые существуют в двух системах одновременно, должны синхронизироваться в момент изменения, а не «когда-нибудь потом». Иначе появляется второе мнение, и рано или поздно оно победит в интерфейсе. Тип плательщика — уже второй такой случай после статусов."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 13. Макеты: устойчивая привязка к изделию (21–22.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.1. Что было не так"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Макеты привязывались к позиции заявки по её порядковому номеру. Пока состав заказа не менялся, это работало. Но стоило в ИС добавить или удалить позицию — нумерация сдвигалась, и файл мог «переехать» к чужому изделию. Для типографии это критично: печать не того макета дороже любой другой ошибки."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Нужен был ключ, который не зависит от порядка и переживает правки состава. Такой ключ уже существовал — line_uid строки корзины, — но терялся при оформлении заказа."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.2. Что такое line_uid"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "При добавлении товара в корзину Moguta присваивает строке уникальный ключ вида ln6b00cfd2ca3e53327. Он не меняется при удалении соседних строк и живёт до оформления заказа. Один и тот же товар с разными тиражами — это разные строки и разные ключи."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Где",
+    "Как хранится",
+    "Кто использует"
+   ],
+   [
+    "Корзина",
+    "$_SESSION[\"cart\"][n][\"line_uid\"], атрибут data-line-uid в разметке",
+    "cart.php, cart.upload.js"
+   ],
+   [
+    "Заказ Moguta",
+    "в сериализованном order_content у каждой позиции",
+    "Models_Order::addOrder(), web_orders_sender.php"
+   ],
+   [
+    "Заявка ИС",
+    "поле WebOrderItem.line_uid (миграция 0009)",
+    "api_receive_order, api_client_files"
+   ],
+   [
+    "Ответ ЛК",
+    "поле line_uid в элементах items",
+    "history.php (сопоставление макетов)"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "У старых позиций ключа нет — пустая строка. Это нормальный случай: для них остаётся сопоставление по порядку, а уже привязанные файлы никуда не деваются, потому что файл ссылается на позицию по внешнему ключу."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.3. Цепочка целиком"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "корзина: строка получает line_uid при добавлении товара;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "оформление заказа: addOrder() пишет line_uid в каждую позицию order_content;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "отправка заявки: web_orders_sender.php передаёт line_uid в items;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "приём в ИС: позиция сохраняет line_uid, файлы привязываются по нему;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "личный кабинет: макеты сопоставляются с изделием по line_uid."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Загрузка на странице заказа тоже переведена на ключ: скрытые поля называются beauty_files[<line_uid>][], а атрибут data-line-uid берётся из разметки строки корзины. Раньше там был номер позиции — он и был слабым местом."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.4. Привязка файлов при приёме заявки"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Функция _attach_pending_files(item, cart_token, file_ids, line_uid=\"\") выбирает промежуточные файлы двумя способами:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "если line_uid передан — все файлы этой строки корзины с данным cart_token;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "если ключа нет — по списку file_ids, как раньше."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Порядок важен: ключ надёжнее списка, потому что не зависит от того, в каком порядке сайт собрал позиции."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.5. Личный кабинет: макеты внутри изделия"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Раньше макеты выводились отдельным блоком «Макеты» над списком изделий — было непонятно, какой файл к чему относится. Теперь блок переехал внутрь карточки изделия: файлы, переписка и кнопка «Приложить правку» стоят под названием изделия, как в карточке заказа ИС."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Как устроено в history.php:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "данные ИС ($beautyOrderFiles) — по позициям заявки;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "замыкание $beautyRenderItemFiles($beautyItem) рисует блок макетов одной позиции и используется дважды;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в цикле по изделиям позиция ищется сначала по line_uid, затем (для старых заказов) по порядку;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "макеты, которым не нашлось изделия, собираются в блок «Макеты без привязки к позиции» — чтобы клиент ничего не потерял."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.6. Статусы личного кабинета: пять значений"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В ЛК осталось ровно пять статусов. Придуманный ранее «Готов к выдаче» убран: в терминологии Moguta готовый к выдаче заказ — это «Выполнен»."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Состояние в ИС",
+    "Статус в ЛК Могуты"
+   ],
+   [
+    "Заявка отклонена",
+    "Отменён"
+   ],
+   [
+    "Заказа ещё нет (заявка не сконвертирована)",
+    "В обработке"
+   ],
+   [
+    "Заказ «Принят»",
+    "В обработке"
+   ],
+   [
+    "Заказ «В работе»",
+    "В работе"
+   ],
+   [
+    "Заказ «Готов», самовывоз",
+    "Выполнен"
+   ],
+   [
+    "Заказ «Готов», доставка, курьер не назначен",
+    "В работе"
+   ],
+   [
+    "Заказ «Готов», доставка, курьер назначен",
+    "В доставке"
+   ],
+   [
+    "Заказ «Выдан»",
+    "Выполнен"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В коде это SITE_STATUS_LABELS из пяти значений; заказ «Готов» на самовывоз возвращает код done. Класс подсветки ready в CSS удалён: он больше не используется."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.7. Уведомление менеджеру о правке макета"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Проблема: клиент прикладывает правку из ЛК, файл появляется в ИС, но менеджер об этом не знает и может начать печатать старый макет."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Решение — новое WebSocket-событие file_added. Механизм тот же, что у новых заявок:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "при загрузке из ЛК вызывается _send_web_order_event(\"file_added\", order, request, {...});"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в событие передаются item_id и file_name;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "consumers.py пересылает поля клиентам;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "index.js показывает тост «Клиент приложил макет «…» к заявке M-…» и обновляет список."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Собственная вкладка менеджера тост не показывает: событие содержит X-Tab-Id, и клиент сравнивает его со своим."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.8. Лимит строк корзины: MAX_COUNT_CART = 50"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "В Models_Cart::addToCart() при добавлении новой строки проверяется count($_SESSION[\"cart\"]) < MAX_COUNT_CART. Значение — 50. Для типографии этого достаточно, поэтому менять лимит не нужно, а сообщение об ошибке не делали: до 50 позиций клиент не дойдёт на практике."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Значение проверялось временным выводом в cart.php. Вывод удалён — в документации фиксируем результат, а не механизм замера."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.9. Удаление временной диагностики"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Пока настраивалась загрузка, в cart.php жили два диагностических блока: HTML-комментарий с причиной неудачи и скрытое поле beauty-upload-diag со сканированием путей к config.php. Поле светило абсолютные пути сервера любому, кто открыл исходный код страницы, поэтому удалено."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Что осталось вместо него: короткая запись в лог плагина при неудачном получении токена (BEAUTY_LOG_FILE). Этого достаточно для разбора инцидента, и это не видно клиенту."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.10. Грабли этого этапа"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Что случилось",
+    "Причина",
+    "Вывод"
+   ],
+   [
+    "Карточки в ЛК потеряли оформление",
+    "при замене участка пропала строка <div class=\"list-orders-card-details\">",
+    "проверять баланс тегов и наличие открывающих контейнеров"
+   ],
+   [
+    "Пропал блок «Доставка» и «Добавить доставку»",
+    "блок доставки лежал внутри list-orders-products-wrap и попал в заменяемый фрагмент",
+    "перед заменой перечислять все блоки участка и сверять после"
+   ],
+   [
+    "Белый экран с Parse error: unexpected endif",
+    "ориентир для вставки (<?php endif; ?>) встречался в файле много раз, вставка дала дубль",
+    "давать уникальные якоря — с соседним кодом, а не одну строку"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "13.11. Чек-лист по макетам"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "новый заказ: у позиций заполнен line_uid;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "файл, загруженный на /order, попал к своей позиции;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в ЛК макеты стоят внутри своего изделия, не отдельным блоком;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "правка из ЛК вызывает тост у менеджера в /web-orders/;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "старый заказ без line_uid: макеты всё равно отображаются (по порядку или в блоке без привязки)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 1",
+  "text": "Глава 14. Расширенный регламент работы над проектом (22.11.2026)"
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.1. Формат взаимодействия"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Работа идёт по одной операции за сообщение. Это не формальность: правки затрагивают работающий магазин, и цена ошибки — простой или неверный счёт клиенту."
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "одно сообщение — одна операция: файл, точное место, что заменить на что;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "исполнитель (владелец проекта) применяет правку и присылает результат или скриншот;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "следующий шаг выдаётся только после результата;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "если результат не совпал с ожиданием — сначала разбор причины, потом новая правка."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Советоваться до кода, а не после: если решение допускает варианты, они проговариваются до правки."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.2. Четыре обязательных правила при правке шаблонов и кода"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Эти правила появились после реальных поломок и обязательны к исполнению без напоминаний."
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Правило",
+    "Почему",
+    "Как выглядит на практике"
+   ],
+   [
+    "1. Перед большой правкой получить текущую версию файла, а не править по памяти",
+    "файл на хостинге уже отличается от того, что было в переписке; правка по памяти затирает чужие изменения",
+    "запросить файл, сверить количество строк и ключевые блоки"
+   ],
+   [
+    "2. Перед заменой участка перечислить блоки, которые в нём есть, и после правки сверить, что каждый на месте",
+    "замена «на глаз» уже удаляла блок доставки и ломала карточки",
+    "список: макеты, доставка, кнопки, формы; после — проверка каждого"
+   ],
+   [
+    "3. Ориентиры для вставки давать только уникальные — с соседним кодом",
+    "строка <?php endif; ?> встречается десятки раз; вставка попала не туда и дала Parse error",
+    "якорь — 3–5 строк с узнаваемым содержимым"
+   ],
+   [
+    "4. Проверять парность тегов до выдачи инструкции",
+    "дисбаланс <?php/?> или <div>/</div> даёт белый экран",
+    "посчитать теги в старой и новой версии, сравнить с ожидаемым"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.3. Чек-лист перед выдачей инструкции"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "есть актуальная версия файла (не по памяти);"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "найдено точное место: указаны строки и соседний код;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в инструкции есть три части: что найти, на что заменить, что НЕ трогать;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "указан ожидаемый результат и способ проверки;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "проверена парность тегов и баланс блоков;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "нет неоднозначных якорей (одна строка без контекста)."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.4. Регламент деплоя ИС"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Порядок неизменен: локально — коммит с явным списком файлов, затем на сервере — обновление, миграции, статика, перезапуск."
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "git add web_orders/views.py web_orders/urls.py"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "git commit -m \"...\" ; git push origin main"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "cd /var/www/www-root/data/www/beauty-print.ru && source venv/bin/activate && git pull origin main && python manage.py migrate web_orders && python manage.py collectstatic --noinput && sudo systemctl restart daphne-beauty && systemctl status daphne-beauty | head -n 6"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "git add только явными путями — никогда git add . (в репозиторий не должны попадать служебные файлы);"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "миграции применяются до перезапуска;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "если менялась статика — collectstatic обязателен, иначе браузер получит старый JS;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "в конце — проверка статуса службы и одной ручки."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.5. Регламент правки сайта bukva-a.ru"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Сайт не деплоится через git: файлы правятся вручную через файловый менеджер хостинга. Поэтому:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "перед правкой скачать текущую версию файла и работать с ней;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "после загрузки — Ctrl+F5 в браузере (иначе старый JS/CSS из кэша);"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "проверять результат в исходном коде страницы (Ctrl+U), а не только глазами;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "PHP-файлы проверять на парность тегов до загрузки — белый экран на живом магазине недопустим;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "для срочного отката держать локальную копию предыдущей версии."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.6. Безопасность и секреты"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "секреты живут в .env (ИС) и config.php плагина (сайт), не в коде и не в документации;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "токены и диагностику нельзя выводить в HTML — только в лог;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "временные диагностические поля удаляются сразу после настройки;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "/media/ с макетами и счетами закрыт в nginx и отдаётся только через Django по подписанной ссылке."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.7. Как документировать изменения"
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Каждая новая глава документации пишется по одной схеме — тогда её можно использовать как инструкцию по эксплуатации и как разбор инцидента:"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "симптом: что именно видел пользователь;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "причина: почему так происходило, с ссылками на файлы и функции;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "решение: что изменено и где;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "проверка: пошаговый чек-лист, который может повторить другой человек;"
+ },
+ {
+  "type": "p",
+  "style": "List Bullet",
+  "text": "грабли: что уже ломалось в этом месте, чтобы второй раз не наступить."
+ },
+ {
+  "type": "p",
+  "style": "Heading 2",
+  "text": "14.8. Аварийные ситуации"
+ },
+ {
+  "type": "t",
+  "rows": [
+   [
+    "Симптом",
+    "Первое действие"
+   ],
+   [
+    "Белый экран на сайте",
+    "проверить парность <?php/?> в последнем изменённом файле, вернуть предыдущую версию"
+   ],
+   [
+    "Белый экран/500 в ИС",
+    "journalctl -u daphne-beauty последние строки, проверить миграции"
+   ],
+   [
+    "Ошибка duplicate key",
+    "проверить sequence командой check_sequences, при необходимости --fix"
+   ],
+   [
+    "Не приходят уведомления в /web-orders/",
+    "проверить redis-server и статус daphne"
+   ],
+   [
+    "Файл не привязывается к позиции",
+    "проверить line_uid в заявке и в order_content"
+   ]
+  ]
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": ""
+ },
+ {
+  "type": "p",
+  "style": "Normal",
+  "text": "Документ дополнен 22.11.2026: добавлены главы 11 (счета и ссылка на оплату), 12 (синхронизация типа плательщика), 13 (устойчивая привязка макетов по line_uid, пять статусов ЛК, уведомление менеджеру, лимит корзины) и 14 (правила работы над проектом). В главах 5.6, 7.2, 10.2 и 8.14 устранены противоречия с принятыми решениями."
+ }
+]

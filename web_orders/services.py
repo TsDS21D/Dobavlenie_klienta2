@@ -477,13 +477,46 @@ def convert_web_order_to_order(web_order, created_by=None):
             timezone.localtime(web_order.add_date).strftime('%d.%m.%Y %H:%M')
             if web_order.add_date else '—',
         ),
-        # Доставка есть, если за неё взяли деньги. Адрес и телефон
-        # переносим — менеджеру они нужны сразу.
-        is_delivery=(delivery_cost > 0),
+        # Доставка определяется способом получения, а не стоимостью:
+        # бесплатная доставка тоже должна остаться доставкой.
+        is_delivery=bool((web_order.delivery_name or '').strip())
+        and 'самовывоз' not in (web_order.delivery_name or '').lower(),
         delivery_address=web_order.address or '',
         delivery_phone=web_order.phone or '',
         created_by=created_by,
     )
+
+    # --- Сроки из заявки ---
+    # Заказ наследует срок, рассчитанный при приёме заявки,
+    # вместе со статусом подтверждения.
+    if web_order.ready_datetime:
+        order.ready_datetime = web_order.ready_datetime
+        order.ready_days = web_order.ready_days
+        # Конвертация сама подтверждает срок: заказ уже в работе,
+        # клиенту показываем согласованную дату.
+        order.ready_confirmed = True
+        order.ready_confirmed_at = timezone.now()
+        order.ready_confirmed_by = created_by
+        order.terms_source = web_order.terms_source
+        order.terms_updated_at = web_order.terms_updated_at
+
+        if order.is_delivery:
+            order.delivery_date = web_order.delivery_date
+            order.delivery_window_from = web_order.delivery_window_from
+            order.delivery_window_to = web_order.delivery_window_to
+
+        order.save(update_fields=[
+            'ready_datetime',
+            'ready_days',
+            'ready_confirmed',
+            'ready_confirmed_at',
+            'ready_confirmed_by',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'terms_source',
+            'terms_updated_at',
+        ])
 
     # --- Раскладываем позиции ---
     # order_position — сквозной счётчик для OrderTovar (порядок в списке).

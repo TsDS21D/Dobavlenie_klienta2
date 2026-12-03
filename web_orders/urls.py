@@ -222,4 +222,12 @@ urlpatterns = [
         views.api_receive_order,
         name='api_receive_order',
     ),
+
+    # POST /web-orders/api/order/<id>/terms/
+    # Действия со сроком заявки: подтвердить, пересчитать, изменить вручную.
+    path(
+        'api/order/<int:order_id>/terms/',
+        views.api_web_order_terms,
+        name='api_web_order_terms',
+    ),
 ]

@@ -22,7 +22,8 @@ orders/templates/orders/sections/_order_rows.html
                  data-ready-datetime="{{ order.ready_datetime|date:'Y-m-d\TH:i' }}"
                  data-comment="{{ order.comment|default:'' }}"
                  data-client-id="{% if order.client %}{{ order.client.id }}{% endif %}"
-                 data-source="{{ order.source }}">
+                 data-source="{{ order.source }}"
+                 data-order-paid="{% if order.is_paid %}1{% else %}0{% endif %}">
 
                 <div class="list-orders-card-number">{{ order.number }}{% if order.source == 'site' %}<span class="list-orders-source-globe" title="Заказ оформлен на сайте">
                                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
@@ -136,7 +137,7 @@ orders/templates/orders/sections/_order_rows.html
                             </div>
 
                             <!-- Правая половина: Доставка -->
-                            <div class="list-orders-delivery-block">
+                            <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
                                 <div class="list-orders-delivery-details {% if not order.is_delivery %}hidden{% endif %}" id="delivery-details-{{ order.id }}">
@@ -177,7 +178,8 @@ orders/templates/orders/sections/_order_rows.html
                                         Доставка
                                     {% endif %}
                                 </button>
-                                
+
+                                {% include "orders/sections/_order_terms.html" %}
                             </div>
 
                         </div>
@@ -238,7 +240,6 @@ orders/templates/orders/sections/_order_rows.html
                                             {{ tovar.name }}
                                             {% if tovar.article %}<span class="list-orders-tovar-article">(арт. {{ tovar.article }})</span>{% endif %}
                                         </span>
-                                        <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ tovar.final_price_per_unit|floatformat:2 }} ₽</span>
                                         <span class="list-orders-tovar-qty editable-tovar-cell" data-field="quantity" data-original-value="{{ tovar.quantity }}">{{ tovar.quantity }} шт.</span>
                                         <span class="list-orders-tovar-price editable-tovar-cell" data-field="price" data-original-value="{{ tovar.price }}">{{ tovar.price }} ₽</span>
                                         <span class="list-orders-tovar-discount editable-tovar-cell {% if tovar.discount_source == 'client' %}list-orders-product-discount--client{% else %}list-orders-product-discount--manual{% endif %}" data-field="discount" data-original-value="{{ tovar.discount }}" title="Двойной клик для изменения скидки">
@@ -405,7 +406,8 @@ orders/templates/orders/sections/_order_rows.html
                  data-ready-datetime="{{ order.ready_datetime|date:'Y-m-d\TH:i' }}"
                  data-comment="{{ order.comment|default:'' }}"
                  data-client-id="{% if order.client %}{{ order.client.id }}{% endif %}"
-                 data-source="{{ order.source }}">
+                 data-source="{{ order.source }}"
+                 data-order-paid="{% if order.is_paid %}1{% else %}0{% endif %}">
 
                 <div class="list-orders-card-number">{{ order.number }}{% if order.source == 'site' %}<span class="list-orders-source-globe" title="Заказ оформлен на сайте">
                                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
@@ -519,7 +521,7 @@ orders/templates/orders/sections/_order_rows.html
                             </div>
 
                             <!-- Правая половина: Доставка -->
-                            <div class="list-orders-delivery-block">
+                            <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
                                 <div class="list-orders-delivery-details {% if not order.is_delivery %}hidden{% endif %}" id="delivery-details-{{ order.id }}">
@@ -560,7 +562,8 @@ orders/templates/orders/sections/_order_rows.html
                                         Доставка
                                     {% endif %}
                                 </button>
-                                
+
+                                {% include "orders/sections/_order_terms.html" %}
                             </div>
 
                         </div>
@@ -787,7 +790,8 @@ orders/templates/orders/sections/_order_rows.html
                  data-ready-datetime="{{ order.ready_datetime|date:'Y-m-d\TH:i' }}"
                  data-comment="{{ order.comment|default:'' }}"
                  data-client-id="{% if order.client %}{{ order.client.id }}{% endif %}"
-                 data-source="{{ order.source }}">
+                 data-source="{{ order.source }}"
+                 data-order-paid="{% if order.is_paid %}1{% else %}0{% endif %}">
 
                 <div class="list-orders-card-number">{{ order.number }}{% if order.source == 'site' %}<span class="list-orders-source-globe" title="Заказ оформлен на сайте">
                                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
@@ -901,7 +905,7 @@ orders/templates/orders/sections/_order_rows.html
                             </div>
 
                             <!-- Правая половина: Доставка -->
-                            <div class="list-orders-delivery-block">
+                            <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
                                 <div class="list-orders-delivery-details {% if not order.is_delivery %}hidden{% endif %}" id="delivery-details-{{ order.id }}">
@@ -942,7 +946,8 @@ orders/templates/orders/sections/_order_rows.html
                                         Доставка
                                     {% endif %}
                                 </button>
-                                
+
+                                {% include "orders/sections/_order_terms.html" %}
                             </div>
 
                         </div>
@@ -1170,7 +1175,8 @@ orders/templates/orders/sections/_order_rows.html
                  data-ready-datetime="{{ order.ready_datetime|date:'Y-m-d\TH:i' }}"
                  data-comment="{{ order.comment|default:'' }}"
                  data-client-id="{% if order.client %}{{ order.client.id }}{% endif %}"
-                 data-source="{{ order.source }}">
+                 data-source="{{ order.source }}"
+                 data-order-paid="{% if order.is_paid %}1{% else %}0{% endif %}">
 
                 <div class="list-orders-card-number">{{ order.number }}{% if order.source == 'site' %}<span class="list-orders-source-globe" title="Заказ оформлен на сайте">
                                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
@@ -1287,7 +1293,7 @@ orders/templates/orders/sections/_order_rows.html
                             </div>
 
                             <!-- Правая половина: Доставка -->
-                            <div class="list-orders-delivery-block">
+                            <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
                                 <div class="list-orders-delivery-details {% if not order.is_delivery %}hidden{% endif %}" id="delivery-details-{{ order.id }}">
@@ -1328,7 +1334,8 @@ orders/templates/orders/sections/_order_rows.html
                                         Доставка
                                     {% endif %}
                                 </button>
-                                
+
+                                {% include "orders/sections/_order_terms.html" %}
                             </div>
 
                         </div>

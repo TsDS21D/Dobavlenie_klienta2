@@ -276,3 +276,175 @@ a.nav-btn {
         max-width: calc(100vw - 320px) !important;
     }
 }
+
+/* ==================== БЛОК ДОСТАВКИ СО СРОКАМИ ==================== */
+
+/* Общая рамка вокруг доставки: поля, кнопка и строка сроков. */
+.list-orders-delivery-box {
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: #fafafa;
+    box-sizing: border-box;
+}
+
+/* Строка сроков — вторая строка внутри блока доставки. */
+.list-orders-terms-row {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #e0e0e0;
+}
+
+.list-orders-terms-label {
+    font-size: 0.8rem;
+    color: #888888;
+}
+
+.list-orders-terms-status {
+    font-size: 0.85rem;
+    color: #555555;
+    font-weight: 500;
+}
+
+/* Точно как поля даты/адреса/телефона (.list-orders-delivery-input). */
+.list-orders-terms-hour {
+    width: 62px;
+    height: 24px;
+    padding: 0 0.4rem;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fafafa;
+    font-family: inherit;
+    font-size: 0.75rem;
+    color: #333333;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.15s ease;
+    box-sizing: border-box;
+}
+
+.list-orders-terms-hour:focus {
+    outline: none;
+    border-color: #0B8661;
+    background: #ffffff;
+}
+
+.list-orders-terms-dash {
+    color: #888888;
+}
+
+/* Размер — как у кнопок «Оплачен» и «Доставка». */
+.list-orders-terms-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 105px;
+    height: 24px;
+    padding: 0 0.55rem;
+    border: 1px solid #0B8661;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #0B8661;
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    box-sizing: border-box;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.list-orders-terms-btn:hover {
+    background: #eaf6ef;
+}
+
+.list-orders-terms-btn--primary {
+    background: #0B8661;
+    color: #ffffff;
+}
+
+.list-orders-terms-btn--primary:hover {
+    background: #0a6e51;
+}
+
+.list-orders-terms-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* ==================== МОДАЛЬНОЕ ПОДТВЕРЖДЕНИЕ ==================== */
+
+.order-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.order-confirm-box {
+    width: 420px;
+    max-width: calc(100% - 32px);
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+.order-confirm-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #333333;
+    margin-bottom: 10px;
+}
+
+.order-confirm-text {
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: #555555;
+    white-space: pre-line;
+    margin-bottom: 18px;
+}
+
+.order-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.order-confirm-btn {
+    padding: 0.45rem 1.2rem;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.order-confirm-btn--no {
+    border: 1.5px solid #d0d0d0;
+    background: #ffffff;
+    color: #666666;
+}
+
+.order-confirm-btn--no:hover {
+    background: #f5f5f5;
+}
+
+.order-confirm-btn--yes {
+    border: 1.5px solid #0B8661;
+    background: #0B8661;
+    color: #ffffff;
+}
+
+.order-confirm-btn--yes:hover {
+    background: #0a6e51;
+}

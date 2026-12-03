@@ -1,0 +1,72 @@
+{% extends "sroki/base.html" %}
+
+{% block title %}Сроки — настройки{% endblock %}
+
+{% block content %}
+
+{% csrf_token %}
+
+<h1>Сроки</h1>
+
+<div class="sroki-tabs">
+    <a href="{% url 'sroki:index' %}" class="sroki-tab">Календарь</a>
+    <a href="{% url 'sroki:tiers' %}" class="sroki-tab">Уровни сроков</a>
+    <a href="{% url 'sroki:settings' %}" class="sroki-tab is-active">Настройки</a>
+</div>
+
+<h2>Настройки расчёта</h2>
+
+<p class="sroki-hint" style="margin-top: 0; margin-bottom: 1rem;">
+    Двойной клик по значению — редактирование. Изменения сохраняются сразу.
+</p>
+
+<div class="sroki-table-wrap">
+    <table class="sroki-table" id="settings-table">
+        <thead>
+            <tr>
+                <th style="width: 40%;">Параметр</th>
+                <th style="width: 25%;">Значение</th>
+                <th style="width: 35%;">Смысл</th>
+            </tr>
+        </thead>
+        <tbody id="settings-body">
+            <tr>
+                <td>Час отсечки</td>
+                <td class="sroki-editable" data-field="cutoff_hour">
+                    <span class="sroki-cell-value">{{ settings.cutoff_hour }}</span>
+                </td>
+                <td>Заказ, оформленный в этот час или позже, считается сданным на следующий день.</td>
+            </tr>
+            <tr>
+                <td>Час готовности</td>
+                <td class="sroki-editable" data-field="ready_hour">
+                    <span class="sroki-cell-value">{{ settings.ready_hour }}</span>
+                </td>
+                <td>Время, к которому заказ считается готовым.</td>
+            </tr>
+            <tr>
+                <td>Окно доставки — начало</td>
+                <td class="sroki-editable" data-field="delivery_from">
+                    <span class="sroki-cell-value">{{ settings.delivery_from }}</span>
+                </td>
+                <td>Начало стандартного окна доставки.</td>
+            </tr>
+            <tr>
+                <td>Окно доставки — конец</td>
+                <td class="sroki-editable" data-field="delivery_to">
+                    <span class="sroki-cell-value">{{ settings.delivery_to }}</span>
+                </td>
+                <td>Конец стандартного окна доставки.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<div id="sroki-toasts" class="sroki-toasts"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+    {% load static %}
+    <script src="{% static 'sroki/js/settings.js' %}"></script>
+{% endblock %}

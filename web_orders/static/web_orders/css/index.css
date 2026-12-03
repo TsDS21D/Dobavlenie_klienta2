@@ -1492,3 +1492,153 @@
     font-size: 0.78rem;
     color: #6d7d78;
 }
+
+/* ==================== БЛОК «СРОКИ» В КАРТОЧКЕ ЗАЯВКИ ==================== */
+
+.web-orders-terms-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.web-orders-terms-ready,
+.web-orders-terms-delivery {
+    cursor: text;
+}
+
+.web-orders-terms-input {
+    padding: 2px 6px;
+    border: 1.5px solid #0B8661;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    color: #333333;
+}
+
+.web-orders-terms-window {
+    cursor: text;
+    margin-left: 10px;
+}
+
+.web-orders-terms-input--hour {
+    width: 56px;
+    text-align: center;
+}
+
+/* Резервируем ширину под значения, чтобы при открытии поля
+   таблица не меняла размеры. */
+.web-orders-terms-ready {
+    display: inline-block;
+    min-width: 132px;
+}
+
+.web-orders-terms-delivery {
+    display: inline-block;
+    min-width: 96px;
+}
+
+.web-orders-terms-window {
+    display: inline-block;
+    min-width: 96px;
+    cursor: text;
+    margin-left: 10px;
+}
+
+.web-orders-terms-input {
+    width: 132px;
+    height: 1.6em;
+    padding: 0 4px;
+    border: 1.5px solid #0B8661;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    color: #333333;
+    box-sizing: border-box;
+}
+
+.web-orders-terms-delivery .web-orders-terms-input {
+    width: 110px;
+}
+
+.web-orders-terms-input--hour {
+    width: 48px;
+    text-align: center;
+}
+
+/* ==================== ПОЛЯ СРОКОВ (стиль как на /orders/) ==================== */
+
+.web-orders-terms-input {
+    padding: 0.3rem 0.5rem;
+    border: 1.5px solid #b9d9c7;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.88rem;
+    color: #333333;
+    background: #ffffff;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.web-orders-terms-input:focus {
+    outline: none;
+    border-color: #0B8661;
+    box-shadow: 0 0 0 3px rgba(11, 134, 97, 0.12);
+}
+
+.web-orders-terms-input--ready {
+    width: 195px;
+}
+
+.web-orders-terms-input--date {
+    width: 145px;
+}
+
+.web-orders-terms-input--hour {
+    width: 62px;
+    text-align: center;
+    margin-left: 6px;
+}
+
+.web-orders-terms-dash {
+    margin: 0 2px;
+}
+
+/* ==================== СРОК ГОТОВНОСТИ В ЗАЯВКЕ ==================== */
+
+.web-orders-term-ready {
+    position: relative;
+    display: inline-block;
+    min-width: 130px;
+    padding: 2px 6px;
+    border: 1.5px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: #333333;
+}
+
+/* Неподтверждённый срок — серая рамка. */
+.web-orders-term-ready--unconfirmed {
+    border: 1.5px solid #bdbdbd;
+    background: #fafafa;
+}
+
+.web-orders-term-ready-input {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 5;
+    width: 185px;
+    height: 24px;
+    padding: 0 4px;
+    border: 1.5px solid #0B8661;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    color: #333333;
+    background: #ffffff;
+    box-sizing: border-box;
+}

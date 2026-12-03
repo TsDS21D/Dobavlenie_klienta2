@@ -1518,3 +1518,92 @@ select.list-orders-payment-select {
 }
 .proschety-toast-refresh:hover { background: rgba(255, 255, 255, 0.95); opacity: 1; }
 .proschety-toast-refresh[hidden] { display: none; }
+
+/* ==================== СРОКИ В КАРТОЧКЕ ЗАКАЗА ==================== */
+
+.list-orders-terms-block {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #e6e6e6;
+}
+
+.list-orders-terms-status {
+    font-size: 0.85rem;
+    color: #666;
+}
+
+.list-orders-terms-window-label {
+    font-size: 0.8rem;
+    color: #888;
+}
+
+.list-orders-terms-hour {
+    width: 58px;
+    text-align: center;
+}
+
+.list-orders-terms-btn {
+    padding: 0.3rem 0.8rem;
+    font-size: 0.8rem;
+}
+
+/* ==================== ПОЛЕ ПРАВКИ ЦЕНЫ И КОЛИЧЕСТВА ==================== */
+
+.list-orders-tovar-inline-input {
+    display: inline-block;
+    vertical-align: middle;
+    padding: 0 0.3rem;
+    border: 1.5px solid #0B8661;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    color: #333333;
+    outline: none;
+    box-sizing: border-box;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(11, 134, 97, 0.12);
+}
+
+/* ==================== РОВНЫЕ КОЛОНКИ В СТРОКЕ ТОВАРА ==================== */
+
+.list-orders-tovar-item {
+    display: grid;
+    grid-template-columns: 26px 140px 58px 92px 92px 92px 24px;
+    width: max-content;
+    max-width: 100%;
+    align-items: center;
+    column-gap: 8px;
+}
+
+.list-orders-tovar-item > * {
+    margin: 0;
+}
+
+.list-orders-tovar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.list-orders-tovar-qty,
+.list-orders-tovar-price,
+.list-orders-tovar-discount,
+.list-orders-tovar-total {
+    white-space: nowrap;
+}
+
+.list-orders-tovar-discount {
+    text-align: left;
+}
+
+.list-orders-tovar-total {
+    text-align: right;
+}
+
+.list-orders-tovar-delete-btn {
+    justify-self: center;
+}

@@ -47,6 +47,19 @@ orders/templates/orders/base.html
     не успеет установиться, и первые запросы (например, автосохранение
     юрлица при DOMContentLoaded) уйдут без заголовка X-Tab-Id.
     -->
+    <!-- Модальное подтверждение действий (в стиле системы). -->
+    <div class="order-confirm-overlay" id="order-confirm-overlay" style="display: none;">
+        <div class="order-confirm-box">
+            <div class="order-confirm-title" id="order-confirm-title"></div>
+            <div class="order-confirm-text" id="order-confirm-text"></div>
+            <div class="order-confirm-actions">
+                <button type="button" class="order-confirm-btn order-confirm-btn--no" id="order-confirm-no">Отмена</button>
+                <button type="button" class="order-confirm-btn order-confirm-btn--yes" id="order-confirm-yes">Да</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{% static 'orders/js/confirm.js' %}"></script>
     <script src="{% static 'orders/js/common/tab_id.js' %}"></script>
 
     <!-- Дополнительные JS дочерних шаблонов. -->

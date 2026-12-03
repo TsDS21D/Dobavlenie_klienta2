@@ -1,0 +1,32 @@
+{% comment %}
+Строка «Сроки» внутри блока доставки.
+Ожидает переменную order.
+{% endcomment %}
+{% if order.is_delivery %}
+<div class="list-orders-terms-row" data-url="{% url 'orders:api_order_terms' order.id %}">
+    <span class="list-orders-terms-label">окно доставки</span>
+
+    <input type="number" min="0" max="23"
+           class="list-orders-terms-hour"
+           data-terms-field="from"
+           value="{{ order.delivery_window_from|default_if_none:'' }}"
+           title="Доставка с (час)"
+           {% if order.delivery_status == 'delivered' %}disabled{% endif %}>
+
+    <span class="list-orders-terms-dash">–</span>
+
+    <input type="number" min="0" max="23"
+           class="list-orders-terms-hour"
+           data-terms-field="to"
+           value="{{ order.delivery_window_to|default_if_none:'' }}"
+           title="Доставка до (час)"
+           {% if order.delivery_status == 'delivered' %}disabled{% endif %}>
+
+    <button type="button"
+            class="list-orders-terms-btn"
+            data-terms-action="recompute"
+            {% if order.delivery_status == 'delivered' %}disabled{% endif %}>
+        Пересчитать
+    </button>
+</div>
+{% endif %}

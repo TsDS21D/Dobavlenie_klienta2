@@ -281,6 +281,23 @@ urlpatterns = [
         name='api_delete_order_tovar',
     ),
 
+    # POST /orders/api/order/<order_id>/terms/
+    # Действия со сроком заказа: подтвердить, пересчитать, изменить окно.
+    path(
+        'api/order/<int:order_id>/terms/',
+        views.api_order_terms,
+        name='api_order_terms',
+    ),
+
+
+    # POST /orders/api/order/<order_id>/toggle-delivery/
+    # Включение и выключение доставки (товар «Доставка» + синхронизация).
+    path(
+        'api/order/<int:order_id>/toggle-delivery/',
+        views.api_toggle_delivery,
+        name='api_toggle_delivery',
+    ),
+
     # GET /orders/<order_id>/
     # Страница одного заказа (карточка со списком изделий).
     # ВАЖНО: этот маршрут должен идти ПОСЛЕ всех api/… — иначе общий

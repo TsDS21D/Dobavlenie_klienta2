@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     'tovary', # справочник товаров
     'web_calculators',
     'web_orders',
+    'sroki',                       # сроки изготовления: календарь и уровни
 ]
 
 MIDDLEWARE = [

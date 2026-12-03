@@ -1015,6 +1015,18 @@ def api_update_order(request, order_id):
                 status=400,
             )
 
+        # Изменение сделал менеджер — срок подтверждён.
+        order.ready_confirmed = True
+        order.ready_confirmed_at = timezone.now()
+        order.ready_confirmed_by = request.user
+        order.terms_source = 'manager'
+        order.terms_updated_at = timezone.now()
+
+        # Дата доставки — следующий рабочий день после новой готовности.
+        if order.is_delivery:
+            from sroki.services import next_working_day
+            order.delivery_date = next_working_day(order.ready_datetime.date())
+
     elif field_name == 'comment':
         # Ограничение длины — как в proschety.views.update_proschet_comment.
         if len(field_value) > 5000:
@@ -1024,7 +1036,15 @@ def api_update_order(request, order_id):
             )
         order.comment = field_value
     elif field_name == 'is_paid':
+        was_paid = order.is_paid
         order.is_paid = field_value == 'true' or field_value == '1'
+
+        # Отметили оплату впервые — пересчитываем предварительный срок
+        # от момента оплаты. Подтверждённый менеджером срок не трогаем:
+        # это решает apply_terms_to_order.
+        if order.is_paid and not was_paid:
+            from sroki.integration import apply_terms_to_order
+            apply_terms_to_order(order, source='payment')
 
     elif field_name == 'payer_type':
         if field_value not in ['', 'legal', 'individual']:
@@ -1088,6 +1108,13 @@ def api_update_order(request, order_id):
             except ValueError:
                 return JsonResponse({'success': False, 'error': 'Некорректный формат даты доставки'}, status=400)
 
+        # Изменение сделал менеджер — срок подтверждён.
+        order.ready_confirmed = True
+        order.ready_confirmed_at = timezone.now()
+        order.ready_confirmed_by = request.user
+        order.terms_source = 'manager'
+        order.terms_updated_at = timezone.now()
+
     elif field_name == 'delivery_address':
         if len(field_value) > 255:
             return JsonResponse({'success': False, 'error': 'Адрес слишком длинный (макс. 255)'}, status=400)
@@ -1147,6 +1174,21 @@ def api_update_order(request, order_id):
         # Если меняли статус — нужно сохранить и completed_at
         update_fields.append('completed_at')
 
+
+    elif field_name in ('ready_datetime', 'delivery_date'):
+        # Вместе с датой сохраняем подтверждение и источник.
+        update_fields.extend([
+            'ready_confirmed',
+            'ready_confirmed_at',
+            'ready_confirmed_by',
+            'terms_source',
+            'terms_updated_at',
+        ])
+
+        # При изменении готовности пересчитанная дата доставки тоже сохраняется.
+        if field_name == 'ready_datetime' and order.is_delivery:
+            update_fields.append('delivery_date')
+
     try:
         order.save(update_fields=update_fields)
     except Exception as e:
@@ -1156,6 +1198,12 @@ def api_update_order(request, order_id):
             {'success': False, 'error': f'Внутренняя ошибка: {e}'},
             status=500,
         )
+
+
+    # Изменение срока вручную — переносим в заявку, её видит сайт.
+    if field_name in ('ready_datetime', 'delivery_date'):
+        from sroki.integration import sync_terms_to_web_order
+        sync_terms_to_web_order(order)
 
     # Отправляем WebSocket-событие «заказ обновлён».
     _send_order_event('updated', order, request)
@@ -2406,6 +2454,51 @@ def api_add_tovar_to_order(request):
         position=max_pos + 1,
     )
 
+    # Добавили товар «Доставка» — включаем доставку у заказа:
+    # статус «в ожидании», дата — следующий рабочий день после готовности,
+    # окно — из настроек сроков.
+    if (tovar.name or '').strip().lower() == 'доставка':
+        from sroki.models import TermSettings
+        from sroki.services import next_working_day
+
+        settings_obj = TermSettings.load()
+
+        order.is_delivery = True
+        order.delivery_status = 'pending'
+        order.delivery_window_from = settings_obj.delivery_from
+        order.delivery_window_to = settings_obj.delivery_to
+
+        if order.ready_datetime:
+            order.delivery_date = next_working_day(order.ready_datetime.date())
+
+        order.save(update_fields=[
+            'is_delivery',
+            'delivery_status',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'updated_at',
+        ])
+
+        web_order = getattr(order, 'web_order', None)
+
+        if web_order is not None:
+            web_order.delivery_name = 'Доставка'
+            web_order.delivery_cost = order_tovar.price
+            web_order.delivery_date = order.delivery_date
+            web_order.delivery_window_from = order.delivery_window_from
+            web_order.delivery_window_to = order.delivery_window_to
+            web_order.delivery_confirmed = True
+
+            web_order.save(update_fields=[
+                'delivery_name',
+                'delivery_cost',
+                'delivery_date',
+                'delivery_window_from',
+                'delivery_window_to',
+                'delivery_confirmed',
+            ])
+
     _send_order_event('updated', order, request)
 
     return JsonResponse({
@@ -2528,7 +2621,8 @@ def api_update_order_tovar(request, tovar_id):
             'discount': str(order_tovar.discount),
             'discount_source': order_tovar.discount_source,
             'formatted_total_price': order_tovar.formatted_total_price,
-        }
+        },
+        'order_total': order.formatted_total_price,
     })
 
 
@@ -2569,4 +2663,286 @@ def api_delete_order_tovar(request, tovar_id):
         'success': True,
         'tovar_id': order_tovar.id,
         'message': f'Товар «{order_tovar.name}» удалён из заказа',
+    })
+
+
+# ============================================================================
+# СРОКИ ЗАКАЗА: ПОДТВЕРЖДЕНИЕ, ПЕРЕСЧЁТ, ОКНО ДОСТАВКИ
+# ============================================================================
+
+@login_required(login_url='/login/')
+@require_POST
+def api_order_terms(request, order_id):
+    """
+    Действия со сроком заказа.
+
+    POST /orders/api/order/<id>/terms/
+    Тело JSON:
+        {"action": "confirm"}                  — подтвердить срок;
+        {"action": "recompute"}                — пересчитать по правилам;
+        {"action": "manual",
+         "delivery_from": 12,
+         "delivery_to": 15}                    — изменить окно доставки.
+
+    Дата готовности и дата доставки в карточке заказа меняются через
+    update_order_field; здесь — подтверждение, пересчёт и окно.
+    Все изменения переносятся в связанную заявку с сайта.
+    """
+    from sroki.integration import apply_terms_to_order, sync_terms_to_web_order
+    from sroki.models import TermChangeLog
+
+    order = get_object_or_404(Order, id=order_id)
+
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'error': 'Некорректный JSON'}, status=400)
+
+    action = (data.get('action') or '').strip()
+    old_ready = order.ready_datetime
+
+    if action == 'confirm':
+        order.ready_confirmed = True
+        order.ready_confirmed_at = timezone.now()
+        order.ready_confirmed_by = request.user
+        order.terms_source = 'manager'
+        order.terms_updated_at = timezone.now()
+
+        order.save(update_fields=[
+            'ready_confirmed',
+            'ready_confirmed_at',
+            'ready_confirmed_by',
+            'terms_source',
+            'terms_updated_at',
+        ])
+        sync_terms_to_web_order(order)
+
+    elif action == 'recompute':
+        apply_terms_to_order(
+            order,
+            moment=timezone.now(),
+            source='manager',
+            force=True,
+        )
+        order.refresh_from_db()
+
+    elif action == 'manual':
+        changed = []
+
+        for json_field, model_field in (
+            ('delivery_from', 'delivery_window_from'),
+            ('delivery_to', 'delivery_window_to'),
+        ):
+            raw_value = data.get(json_field)
+
+            if raw_value in (None, ''):
+                continue
+
+            try:
+                value = int(raw_value)
+            except (TypeError, ValueError):
+                return JsonResponse(
+                    {'success': False, 'error': 'Некорректное окно доставки'},
+                    status=400,
+                )
+
+            if not (0 <= value <= 23):
+                return JsonResponse(
+                    {'success': False, 'error': 'Часы окна доставки — от 0 до 23'},
+                    status=400,
+                )
+
+            setattr(order, model_field, value)
+            changed.append(model_field)
+
+        if changed:
+            order.terms_source = 'manager'
+            order.terms_updated_at = timezone.now()
+            changed.extend(['terms_source', 'terms_updated_at'])
+            order.save(update_fields=changed)
+            sync_terms_to_web_order(order)
+
+    else:
+        return JsonResponse({'success': False, 'error': 'Неизвестное действие'}, status=400)
+
+    old_value = old_ready.strftime('%d.%m.%Y %H:%M') if old_ready else ''
+    new_value = (
+        order.ready_datetime.strftime('%d.%m.%Y %H:%M')
+        if order.ready_datetime else ''
+    )
+
+    if old_value != new_value:
+        TermChangeLog.objects.create(
+            object_type=TermChangeLog.OBJECT_ORDER,
+            object_id=order.id,
+            field='ready_datetime',
+            old_value=old_value,
+            new_value=new_value,
+            changed_by=request.user if request.user.is_authenticated else None,
+            source=action,
+        )
+
+    return JsonResponse({
+        'success': True,
+        'confirmed': order.ready_confirmed,
+        'ready_datetime': order.ready_datetime.isoformat() if order.ready_datetime else None,
+        'delivery_date': order.delivery_date.isoformat() if order.delivery_date else None,
+        'delivery_from': order.delivery_window_from,
+        'delivery_to': order.delivery_window_to,
+    })
+
+
+# ============================================================================
+# ДОСТАВКА: ВКЛЮЧЕНИЕ И ВЫКЛЮЧЕНИЕ
+# ============================================================================
+
+@login_required(login_url='/login/')
+@require_POST
+def api_toggle_delivery(request, order_id):
+    """
+    Включает или выключает доставку у заказа.
+
+    POST /orders/api/order/<id>/toggle-delivery/
+    Тело JSON: {"action": "on"} или {"action": "off"}
+
+    Включение:
+      • в справочнике товаров находится «Доставка» (активная);
+      • её цена добавляется последней позицией заказа;
+      • is_delivery=True, дата доставки — следующий рабочий день
+        после готовности, окно — из настроек сроков.
+
+    Выключение:
+      • позиция «Доставка» помечается удалённой;
+      • is_delivery=False, дата и окно доставки очищаются.
+
+    Если заказ пришёл с сайта, изменения уходят в заявку и на сайт.
+    Оплаченный заказ не блокируем — предупреждение показывает интерфейс.
+    """
+    from django.db.models import Max
+
+    from sroki.models import TermSettings
+    from sroki.services import next_working_day
+    from tovary.models import Tovar
+
+    order = get_object_or_404(Order, id=order_id)
+
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'error': 'Некорректный JSON'}, status=400)
+
+    action = (data.get('action') or '').strip()
+
+    if action not in ('on', 'off'):
+        return JsonResponse({'success': False, 'error': 'Неизвестное действие'}, status=400)
+
+    delivery_tovar = order.tovary.filter(name='Доставка', is_deleted=False).first()
+
+    if action == 'on':
+        catalog_item = Tovar.objects.filter(name='Доставка', is_deleted=False).first()
+
+        if catalog_item is None:
+            return JsonResponse(
+                {'success': False, 'error': 'В справочнике товаров нет активного товара «Доставка»'},
+                status=400,
+            )
+
+        # Не добавляем вторую позицию, если доставка уже есть.
+        if delivery_tovar is None:
+            max_position = order.tovary.filter(is_deleted=False).aggregate(
+                value=Max('position')
+            )['value'] or 0
+
+            delivery_tovar = OrderTovar.objects.create(
+                order=order,
+                name='Доставка',
+                price=catalog_item.price,
+                quantity=1,
+                position=max_position + 1,
+            )
+
+        settings_obj = TermSettings.load()
+
+        order.is_delivery = True
+        # Новая доставка всегда ожидает выполнения, а не «доставлено».
+        order.delivery_status = 'pending'
+        order.delivery_window_from = settings_obj.delivery_from
+        order.delivery_window_to = settings_obj.delivery_to
+
+        if order.ready_datetime:
+            order.delivery_date = next_working_day(order.ready_datetime.date())
+
+        order.save(update_fields=[
+            'is_delivery',
+            'delivery_status',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'updated_at',
+        ])
+
+        delivery_cost = delivery_tovar.price
+
+    else:
+        if delivery_tovar is not None:
+            delivery_tovar.is_deleted = True
+            delivery_tovar.save(update_fields=['is_deleted'])
+
+        order.is_delivery = False
+        order.delivery_date = None
+        order.delivery_window_from = None
+        order.delivery_window_to = None
+
+        order.save(update_fields=[
+            'is_delivery',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'updated_at',
+        ])
+
+        delivery_cost = Decimal('0.00')
+
+    # --- Синхронизация с заявкой и сайтом ---
+    web_order = getattr(order, 'web_order', None)
+
+    if web_order is not None:
+        web_order.delivery_name = 'Доставка' if action == 'on' else 'Самовывоз'
+        web_order.delivery_cost = delivery_cost
+        web_order.delivery_date = order.delivery_date
+        web_order.delivery_window_from = order.delivery_window_from
+        web_order.delivery_window_to = order.delivery_window_to
+        web_order.delivery_confirmed = True
+
+        web_order.save(update_fields=[
+            'delivery_name',
+            'delivery_cost',
+            'delivery_date',
+            'delivery_window_from',
+            'delivery_window_to',
+            'delivery_confirmed',
+        ])
+
+        try:
+            from web_orders.services import notify_site_delivery
+            notify_site_delivery(web_order, delivery_cost, approved=True)
+        except Exception as error:  # noqa: BLE001 — сайт не должен ломать ИС
+            import logging
+            logging.getLogger(__name__).warning(
+                'Не удалось передать доставку на сайт: %s', error
+            )
+
+    _send_order_event('updated', order, request)
+
+    return JsonResponse({
+        'success': True,
+        'is_delivery': order.is_delivery,
+        'delivery_date': order.delivery_date.isoformat() if order.delivery_date else None,
+        'delivery_from': order.delivery_window_from,
+        'delivery_to': order.delivery_window_to,
+        'total_price': order.formatted_total_price,
+        'order_total': order.formatted_total_price,
+        'delivery_tovar_id': delivery_tovar.id if delivery_tovar else None,
+        'delivery_price': str(delivery_tovar.price) if delivery_tovar else '0.00',
+        'products_count': order.products_and_tovary_count,
     })

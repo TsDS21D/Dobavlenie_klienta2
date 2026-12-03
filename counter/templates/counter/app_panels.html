@@ -293,6 +293,18 @@
             {% if active_app == 'directories' %}На экране{% else %}Открыть{% endif %}
         </a>
     </div>
+
+        <!-- Панель «Сроки»: производственный календарь и уровни сроков -->
+    <div class="nav-panel nav-sroki">
+        <div class="nav-info">
+            <strong>Сроки</strong>
+            <div>Календарь и уровни</div>
+        </div>
+        <a href="{% url 'sroki:index' %}"
+           class="nav-btn {% if active_app == 'sroki' %}nav-btn-active{% else %}nav-btn-inactive{% endif %}">
+            {% if active_app == 'sroki' %}На экране{% else %}Открыть{% endif %}
+        </a>
+    </div>
     
     <!-- Панель пользователя -->
     <div class="nav-panel nav-user">

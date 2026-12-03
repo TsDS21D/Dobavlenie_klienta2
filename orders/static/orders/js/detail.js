@@ -64,6 +64,26 @@
         setTimeout(hide, 2500);
     }
 
+    // Обновляет только карточку заказа, без перезагрузки страницы.
+    function refreshOrderCard(orderId) {
+        fetch(window.location.href, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then(function (response) { return response.text(); })
+            .then(function (html) {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const selector = '.list-orders-card[data-order-id="' + orderId + '"]';
+                const fresh = doc.querySelector(selector);
+                const current = document.querySelector(selector);
+
+                if (!fresh || !current) {
+                    return;
+                }
+
+                fresh.classList.add('is-expanded');
+                current.replaceWith(fresh);
+            });
+    }    
     // ========================================================================
     // ИНЛАЙН-РЕДАКТИРОВАНИЕ (Клиент, Дата, Комментарий)
     // ========================================================================
@@ -169,6 +189,82 @@
 
     function cancelEdit(cell, originalValue) { cell.classList.remove('editing-cell'); cell.textContent = originalValue; }
 
+
+    // Меняет карточку на месте: без перерисовки и мигания.
+    function applyDeliveryToggle(card, data) {
+        const orderId = card.dataset.orderId;
+        const isDelivery = data.is_delivery;
+
+        card.querySelectorAll('.list-orders-delivery-btn').forEach(function (b) {
+            b.classList.remove('list-orders-delivery-btn--pending', 'list-orders-delivery-btn--delivered');
+            const compact = b.classList.contains('list-orders-delivery-btn--compact');
+
+            if (!isDelivery) {
+                b.textContent = 'Без доставки';
+                if (compact) b.style.display = 'none';
+            } else {
+                b.textContent = 'Доставка';
+                b.classList.add('list-orders-delivery-btn--pending');
+                if (compact) b.style.display = '';
+            }
+        });
+
+        const details = card.querySelector('#delivery-details-' + orderId);
+        if (details) details.classList.toggle('hidden', !isDelivery);
+
+        const from = card.querySelector('[data-terms-field="from"]');
+        const to = card.querySelector('[data-terms-field="to"]');
+        if (from) from.value = data.delivery_from || '';
+        if (to) to.value = data.delivery_to || '';
+
+        let wrap = card.querySelector('.list-orders-tovary-wrap');
+
+        if (isDelivery && data.delivery_tovar_id) {
+            const exists = card.querySelector('[data-tovar-id="' + data.delivery_tovar_id + '"]');
+
+            if (!exists) {
+                if (!wrap) {
+                    wrap = document.createElement('div');
+                    wrap.className = 'list-orders-tovary-wrap';
+                    wrap.innerHTML = '<div class="list-orders-tovary-title">Товары</div>';
+
+                    const actions = card.querySelector('.list-orders-details-actions');
+                    const detailsBox = card.querySelector('.list-orders-card-details');
+
+                    if (actions) {
+                        actions.parentNode.insertBefore(wrap, actions);
+                    } else if (detailsBox) {
+                        detailsBox.appendChild(wrap);
+                    }
+                }
+
+                const price = Number(data.delivery_price || 0).toFixed(2);
+                const count = wrap.querySelectorAll('.list-orders-tovar-item').length + 1;
+
+                const row = document.createElement('div');
+                row.className = 'list-orders-tovar-item';
+                row.dataset.tovarId = data.delivery_tovar_id;
+                row.innerHTML =
+                    '<span class="list-orders-tovar-number">' + count + '.</span>' +
+                    '<span class="list-orders-tovar-name">Доставка</span>' +
+                    '<span class="list-orders-tovar-qty editable-tovar-cell" data-field="quantity" data-original-value="1">1 шт.</span>' +
+                    '<span class="list-orders-tovar-price editable-tovar-cell" data-field="price" data-original-value="' + price + '">' + price + ' ₽</span>' +
+                    '<span class="list-orders-tovar-discount editable-tovar-cell" data-field="discount" data-original-value="0">скидка 0%</span>' +
+                    '<span class="list-orders-tovar-total">' + price + ' ₽</span>' +
+                    '<button type="button" class="list-orders-tovar-delete-btn" data-tovar-id="' + data.delivery_tovar_id + '" title="Удалить товар">×</button>';
+
+                wrap.appendChild(row);
+            }
+        } else if (!isDelivery && data.delivery_tovar_id) {
+            const row = card.querySelector('[data-tovar-id="' + data.delivery_tovar_id + '"]');
+            if (row) row.remove();
+        }
+
+        const total = card.querySelector('.list-orders-card-total');
+        if (total && data.order_total) {
+            total.textContent = data.order_total;
+        }
+    }    
     // ========================================================================
     // ОПЛАТА И ДОСТАВКА
     // ========================================================================
@@ -193,36 +289,68 @@
         const btn = event.target.closest('.list-orders-delivery-btn');
         if (!btn) return;
         event.stopPropagation();
+
         const orderId = btn.dataset.orderId;
         const card = btn.closest('.list-orders-card');
-        const details = card.querySelector(`#delivery-details-${orderId}`);
         const allDeliveryBtns = card.querySelectorAll('.list-orders-delivery-btn');
 
-        let currentState = 'none';
-        if (allDeliveryBtns[0].classList.contains('list-orders-delivery-btn--delivered')) currentState = 'delivered';
-        else if (allDeliveryBtns[0].classList.contains('list-orders-delivery-btn--pending')) currentState = 'pending';
-
-        let nextState = 'pending';
-        if (currentState === 'none') nextState = 'pending';
-        else if (currentState === 'pending') nextState = 'delivered';
-        else if (currentState === 'delivered') nextState = 'none';
-
-        allDeliveryBtns.forEach(b => {
-            b.classList.remove('list-orders-delivery-btn--pending', 'list-orders-delivery-btn--delivered');
-            const isCompact = b.classList.contains('list-orders-delivery-btn--compact');
-            if (nextState === 'none') { b.textContent = 'Без доставки'; if (isCompact) b.style.display = 'none'; }
-            else if (nextState === 'pending') { b.textContent = 'Доставка'; b.classList.add('list-orders-delivery-btn--pending'); if (isCompact) b.style.display = ''; }
-            else if (nextState === 'delivered') { b.textContent = 'Доставлено'; b.classList.add('list-orders-delivery-btn--delivered'); if (isCompact) b.style.display = ''; }
-        });
-        
-        if (nextState === 'none') { if (details) details.classList.add('hidden'); savePaymentField(orderId, 'is_delivery', 'false'); }
-        else {
-            if (details) details.classList.remove('hidden');
-            savePaymentField(orderId, 'is_delivery', 'true').then(() => {
-                if (nextState === 'pending') return savePaymentField(orderId, 'delivery_status', 'pending');
-                else if (nextState === 'delivered') return savePaymentField(orderId, 'delivery_status', 'delivered');
-            });
+        let state = 'none';
+        if (allDeliveryBtns[0].classList.contains('list-orders-delivery-btn--delivered')) {
+            state = 'delivered';
+        } else if (allDeliveryBtns[0].classList.contains('list-orders-delivery-btn--pending')) {
+            state = 'pending';
         }
+
+        // Доставка включена и ещё не доставлена — отмечаем «Доставлено».
+        if (state === 'pending') {
+            savePaymentField(orderId, 'delivery_status', 'delivered').then(function (data) {
+                if (data && data.success) {
+                    card.querySelectorAll('.list-orders-delivery-btn').forEach(function (b) {
+                        b.classList.remove('list-orders-delivery-btn--pending');
+                        b.classList.add('list-orders-delivery-btn--delivered');
+                        b.textContent = 'Доставлено';
+                    });
+                }
+            });
+            return;
+        }
+
+        const isPaid = card.dataset.orderPaid === '1';
+        const warning = isPaid
+            ? ' Заказ оплачен: сумма изменится, потребуется пересчёт или возврат.'
+            : '';
+
+        const action = state === 'delivered' ? 'off' : 'on';
+        const title = action === 'off' ? 'Убрать доставку?' : 'Добавить доставку?';
+        const text = action === 'off'
+            ? 'Товар «Доставка» исчезнет из заказа.' + warning
+            : 'В заказ добавится товар «Доставка» (цена из справочника товаров).' + warning;
+
+        orderConfirm(title, text, function () {
+            fetch('/orders/api/order/' + orderId + '/toggle-delivery/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ action: action })
+            })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+                })
+                .then(function (result) {
+                    if (!result.ok || !result.data.success) {
+                        throw new Error(result.data.error || 'Не удалось изменить доставку');
+                    }
+                    applyDeliveryToggle(card, result.data);
+                })
+                .catch(function (error) {
+                    showNotification(error.message, 'error');
+                });
+        });
     });
 
     document.addEventListener('change', function(event) {
@@ -1079,12 +1207,35 @@
 
         // Создаём поле ввода
         const input = document.createElement('input');
-        input.type = 'number'; // <--- ИЗМЕНЕНО
         input.className = 'list-orders-tovar-inline-input';
-        input.value = originalValue;
-        input.min = '-100';    // <--- ДОБАВЛЕНО
-        input.max = '100';     // <--- ДОБАВЛЕНО
-        input.step = '1';      // <--- ДОБАВЛЕНО
+
+        // Цена — как есть (дробная), количество и скидка — целые:
+        // в шаблоне скидка приходит как "0.00", а целочисленное поле
+        // такое значение не показывает.
+        if (field === 'price') {
+            input.value = String(originalValue).replace(',', '.');
+        } else {
+            const numeric = parseFloat(String(originalValue).replace(',', '.'));
+            input.value = Number.isFinite(numeric) ? String(Math.trunc(numeric)) : '';
+        }
+
+        if (field === 'price') {
+            // Цена — дробное число, без ограничений по диапазону.
+            input.type = 'text';
+            input.inputMode = 'decimal';
+        } else {
+            // Количество и скидка — целые.
+            input.type = 'number';
+            input.min = '-100';
+            input.max = '100';
+            input.step = '1';
+        }
+
+
+        // Размер поля = размер ячейки: строка не сдвигается.
+        const cellRect = cell.getBoundingClientRect();
+        input.style.width = Math.max(cellRect.width, 48) + 'px';
+        input.style.height = cellRect.height + 'px';
 
         cell.classList.add('editing-cell');
         cell.innerHTML = '';
@@ -1100,9 +1251,18 @@
 
             const newValue = input.value.trim();
 
-            // НОВОЕ: Проверка на целое число
-            if (newValue !== '' && !/^-?\d+$/.test(newValue)) {
-                showNotification('Значение должно быть целым числом', 'error');
+            // Цена — дробная, остальные поля — целые.
+            const isValid = field === 'price'
+                ? /^\d+(?:[.,]\d{1,2})?$/.test(newValue)
+                : /^-?\d+$/.test(newValue);
+
+            if (newValue !== '' && !isValid) {
+                showNotification(
+                    field === 'price'
+                        ? 'Цена должна быть числом, например 500 или 500.50'
+                        : 'Значение должно быть целым числом',
+                    'error'
+                );
                 input.focus();
                 return;
             }
@@ -1134,8 +1294,36 @@
             .then(data => {
                 if (data.success) {
                     showNotification('Сохранено', 'success');
-                    // Перезагружаем страницу, чтобы обновить итоговые суммы
-                    setTimeout(() => window.location.reload(), 500);
+
+                    cell.classList.remove('editing-cell');
+
+                    const t = data.tovar || {};
+
+                    if (field === 'quantity') {
+                        cell.dataset.originalValue = t.quantity;
+                        cell.textContent = t.quantity + ' шт.';
+                    } else if (field === 'price') {
+                        const formattedPrice = Number(t.price).toFixed(2);
+                        cell.dataset.originalValue = formattedPrice;
+                        cell.textContent = formattedPrice + ' ₽';
+                    } else if (field === 'discount') {
+                        cell.dataset.originalValue = t.discount;
+                        cell.textContent = 'скидка ' + parseFloat(t.discount) + '%';
+                    } else {
+                        cell.textContent = originalText;
+                    }
+
+                    const item = cell.closest('.list-orders-tovar-item');
+                    const totalCell = item ? item.querySelector('.list-orders-tovar-total') : null;
+                    if (totalCell) {
+                        totalCell.textContent = t.formatted_total_price || '';
+                    }
+
+                    const card = cell.closest('.list-orders-card');
+                    const cardTotal = card ? card.querySelector('.list-orders-card-total') : null;
+                    if (cardTotal && data.order_total) {
+                        cardTotal.textContent = data.order_total;
+                    }
                 } else {
                     showNotification('Ошибка: ' + (data.error || 'неизвестная'), 'error');
                     cell.classList.remove('editing-cell');
@@ -1249,4 +1437,97 @@
         });
     }
 
+})();
+
+/* ============================================================================
+   СРОКИ ЗАКАЗА: подтверждение, пересчёт, окно доставки
+   ============================================================================ */
+
+(function () {
+    'use strict';
+
+    function csrf() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta) {
+            return meta.getAttribute('content') || '';
+        }
+        var match = document.cookie.match(/(^| )csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[2]) : '';
+    }
+
+    function applyResult(block, data) {
+        var status = block.querySelector('.list-orders-terms-status');
+        if (status) {
+            status.textContent = data.confirmed ? 'обновлён' : 'предварительный';
+        }
+
+    }
+
+    function send(block, payload) {
+        return fetch(block.dataset.url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrf()
+            },
+            body: JSON.stringify(payload)
+        })
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, data: data };
+                });
+            })
+            .then(function (result) {
+                if (!result.ok || !result.data.success) {
+                    throw new Error(result.data.error || 'Не удалось изменить срок');
+                }
+                applyResult(block, result.data);
+                return result.data;
+            });
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-terms-action]');
+        if (!button) {
+            return;
+        }
+
+        var block = button.closest('.list-orders-terms-row');
+        if (!block) {
+            return;
+        }
+
+        button.disabled = true;
+
+        send(block, { action: button.getAttribute('data-terms-action') })
+            .catch(function (error) {
+                window.alert(error.message);
+            })
+            .finally(function () {
+                button.disabled = false;
+            });
+    });
+
+    document.addEventListener('change', function (event) {
+        var input = event.target.closest('[data-terms-field]');
+        if (!input) {
+            return;
+        }
+
+        var block = input.closest('.list-orders-terms-row');
+        if (!block) {
+            return;
+        }
+
+        var from = block.querySelector('[data-terms-field="from"]');
+        var to = block.querySelector('[data-terms-field="to"]');
+
+        send(block, {
+            action: 'manual',
+            delivery_from: from ? from.value : '',
+            delivery_to: to ? to.value : ''
+        }).catch(function (error) {
+            window.alert(error.message);
+        });
+    });
 })();

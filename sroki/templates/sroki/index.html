@@ -1,0 +1,91 @@
+{% extends "sroki/base.html" %}
+
+{% block title %}Сроки — календарь {{ year }}{% endblock %}
+
+{% block content %}
+
+{% csrf_token %}
+
+<h1>Сроки</h1>
+
+<div class="sroki-tabs">
+    <a href="{% url 'sroki:index' %}" class="sroki-tab is-active">Календарь</a>
+    <a href="{% url 'sroki:tiers' %}" class="sroki-tab">Уровни сроков</a>
+    <a href="{% url 'sroki:settings' %}" class="sroki-tab">Настройки</a>
+</div>
+
+<div class="sroki-calendar-head">
+    <div class="sroki-calendar-title">{{ year }} год</div>
+
+    <div class="sroki-calendar-nav">
+        <a class="sroki-nav-btn" href="{% url 'sroki:index' %}?year={{ prev_year }}">← {{ prev_year }}</a>
+        <a class="sroki-nav-btn" href="{% url 'sroki:index' %}">Текущий год</a>
+        <a class="sroki-nav-btn" href="{% url 'sroki:index' %}?year={{ next_year }}">{{ next_year }} →</a>
+    </div>
+</div>
+
+<div class="sroki-year-grid">
+    {% for month in months %}
+        <div class="sroki-month"
+             data-year="{{ year }}"
+             data-month="{{ month.number }}"
+             data-filled="{% if month.filled %}1{% else %}0{% endif %}">
+            <div class="sroki-month-title">{{ month.name }}</div>
+
+            <table class="sroki-calendar">
+                <thead>
+                    <tr>
+                        {% for name in weekday_names %}
+                            <th>{{ name }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in month.rows %}
+                        <tr>
+                            {% for cell in row %}
+                                {% if cell.date %}
+                                    <td class="
+                                        {% if cell.kind == 'working' %}is-working{% endif %}
+                                        {% if cell.kind == 'off' %}is-off{% endif %}
+                                        {% if not month.filled and not cell.kind and cell.is_weekend %}is-weekend{% endif %}
+                                        {% if cell.is_today %}is-today{% endif %}
+                                    "
+                                        data-date="{{ cell.date|date:'Y-m-d' }}"
+                                        data-kind="{{ cell.kind }}">
+                                        <span class="sroki-day-number">{{ cell.day }}</span>
+                                    </td>
+                                {% else %}
+                                    <td class="is-empty"></td>
+                                {% endif %}
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <button type="button" class="sroki-month-refresh" hidden>Обновить</button>
+        </div>
+    {% endfor %}
+</div>
+
+<div class="sroki-legend">
+    <span class="sroki-legend-item">
+        <span class="sroki-legend-swatch is-working"></span> Рабочий день
+    </span>
+    <span class="sroki-legend-item">
+        <span class="sroki-legend-swatch is-off"></span> Выходной
+    </span>
+</div>
+
+<p class="sroki-hint">
+    Клик по дню переключает рабочий/выходной. Кнопка «Обновить» заполняет
+    месяц производственным календарём; после этого все дни окрашены.
+</p>
+
+{% endblock %}
+
+{% block extra_js %}
+    {% load static %}
+    <script src="{% static 'sroki/js/index.js' %}"></script>
+{% endblock %}

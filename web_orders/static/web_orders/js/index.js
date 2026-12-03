@@ -1088,3 +1088,216 @@
             });
     });
 })();
+
+/* ============================================================================
+   СРОКИ ЗАЯВКИ: подтверждение кликом, пересчёт, ручное изменение
+   ============================================================================ */
+
+(function () {
+    'use strict';
+
+    function csrf() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta) {
+            return meta.getAttribute('content') || '';
+        }
+        var match = document.cookie.match(/(^| )csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[2]) : '';
+    }
+
+    function pad(n) {
+        return n < 10 ? '0' + n : '' + n;
+    }
+
+    function formatReady(iso) {
+        if (!iso) {
+            return '—';
+        }
+        var d = new Date(iso);
+        return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear()
+            + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function applyResult(block, data) {
+        var readyBox = block.querySelector('.web-orders-term-ready');
+        if (readyBox) {
+            readyBox.textContent = formatReady(data.ready_datetime);
+            readyBox.dataset.ready = data.ready_datetime
+                ? data.ready_datetime.slice(0, 16)
+                : '';
+            readyBox.classList.toggle('web-orders-term-ready--unconfirmed', !data.confirmed);
+        }
+
+        var delivery = block.querySelector('[data-terms-field="delivery"]');
+        if (delivery) {
+            delivery.value = data.delivery_date || '';
+        }
+
+        var from = block.querySelector('[data-terms-field="from"]');
+        if (from) {
+            from.value = data.delivery_from || '';
+        }
+
+        var to = block.querySelector('[data-terms-field="to"]');
+        if (to) {
+            to.value = data.delivery_to || '';
+        }
+    }
+
+    function send(block, payload) {
+        return fetch(block.getAttribute('data-url'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrf()
+            },
+            body: JSON.stringify(payload)
+        })
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, data: data };
+                });
+            })
+            .then(function (result) {
+                if (!result.ok || !result.data.success) {
+                    throw new Error(result.data.error || 'Не удалось изменить срок');
+                }
+                applyResult(block, result.data);
+                return result.data;
+            });
+    }
+
+    function manualPayload(block) {
+        var readyBox = block.querySelector('.web-orders-term-ready');
+        var delivery = block.querySelector('[data-terms-field="delivery"]');
+        var from = block.querySelector('[data-terms-field="from"]');
+        var to = block.querySelector('[data-terms-field="to"]');
+
+        return {
+            action: 'manual',
+            ready_datetime: readyBox ? (readyBox.dataset.ready || '') : '',
+            delivery_date: delivery ? delivery.value : '',
+            delivery_from: from ? from.value : '',
+            delivery_to: to ? to.value : ''
+        };
+    }
+
+    function editReady(block, box) {
+        if (box.querySelector('input')) {
+            return;
+        }
+
+        var input = document.createElement('input');
+        input.type = 'datetime-local';
+        input.className = 'web-orders-term-ready-input';
+        input.value = box.dataset.ready || '';
+
+        box.textContent = '';
+        box.appendChild(input);
+        input.focus();
+
+        var finished = false;
+
+        function finish(cancelled) {
+            if (finished) {
+                return;
+            }
+            finished = true;
+
+            if (cancelled) {
+                return;
+            }
+
+            var payload = manualPayload(block);
+            payload.ready_datetime = input.value;
+
+            send(block, payload).catch(function (error) {
+                window.alert(error.message);
+            });
+        }
+
+        input.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                input.blur();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                finished = true;
+                var text = box.textContent;
+                box.textContent = text;
+                window.location.reload();
+            }
+        });
+
+        input.addEventListener('blur', function () {
+            finish(false);
+        });
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-terms-action="recompute"]');
+        if (button) {
+            var recomputeBlock = button.closest('.web-orders-terms-block');
+            if (!recomputeBlock) {
+                return;
+            }
+            button.disabled = true;
+            send(recomputeBlock, { action: 'recompute' })
+                .catch(function (error) {
+                    window.alert(error.message);
+                })
+                .finally(function () {
+                    button.disabled = false;
+                });
+            return;
+        }
+
+        var readyBox = event.target.closest('.web-orders-term-ready');
+        if (!readyBox || readyBox.querySelector('input')) {
+            return;
+        }
+
+        if (!readyBox.classList.contains('web-orders-term-ready--unconfirmed')) {
+            return;
+        }
+
+        var confirmedBlock = readyBox.closest('.web-orders-terms-block');
+        if (!confirmedBlock) {
+            return;
+        }
+
+        send(confirmedBlock, { action: 'confirm' }).catch(function (error) {
+            window.alert(error.message);
+        });
+    });
+
+    document.addEventListener('dblclick', function (event) {
+        var box = event.target.closest('.web-orders-term-ready');
+        if (!box) {
+            return;
+        }
+
+        var block = box.closest('.web-orders-terms-block');
+        if (!block) {
+            return;
+        }
+
+        editReady(block, box);
+    });
+
+    document.addEventListener('change', function (event) {
+        var input = event.target.closest('[data-terms-field]');
+        if (!input) {
+            return;
+        }
+
+        var block = input.closest('.web-orders-terms-block');
+        if (!block) {
+            return;
+        }
+
+        send(block, manualPayload(block)).catch(function (error) {
+            window.alert(error.message);
+        });
+    });
+})();

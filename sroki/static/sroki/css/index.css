@@ -1,0 +1,400 @@
+/*
+sroki/static/sroki/css/index.css
+Стили приложения «Сроки». Оформление повторяет «Просчёты»:
+таблицы с рамкой и пунктирными строками, крестики удаления,
+уведомления-карточки слева снизу.
+*/
+
+/* ==================== ВКЛАДКИ ==================== */
+
+.sroki-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.sroki-tab {
+    padding: 0.55rem 1.1rem;
+    border: 1.5px solid var(--brand-green);
+    border-radius: var(--radius-input);
+    background: #ffffff;
+    color: var(--brand-green);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sroki-tab:hover { background: var(--brand-green-light); }
+.sroki-tab.is-active { background: var(--brand-green); color: #ffffff; }
+
+/* ==================== ШАПКА КАЛЕНДАРЯ ==================== */
+
+.sroki-calendar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.sroki-calendar-title { font-size: 1.15rem; font-weight: 600; color: var(--brand-text); }
+.sroki-calendar-nav { display: flex; gap: 8px; }
+
+.sroki-nav-btn {
+    display: inline-block;
+    padding: 0.45rem 0.9rem;
+    border: 1.5px solid var(--brand-border);
+    border-radius: var(--radius-input);
+    background: #ffffff;
+    color: var(--brand-text);
+    font-size: 0.85rem;
+    text-decoration: none;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.sroki-nav-btn:hover { border-color: var(--brand-green); color: var(--brand-green); }
+
+/* ==================== ГОДОВАЯ СЕТКА ==================== */
+
+.sroki-year-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.sroki-month {
+    position: relative;
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius-card);
+    padding: 10px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: outline-color 0.12s ease;
+}
+
+.sroki-month.is-selected {
+    outline: 2px solid var(--brand-green);
+    outline-offset: 2px;
+}
+
+.sroki-month-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--brand-text);
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+/* Кнопка «Обновить» — в углу, места в потоке не занимает. */
+.sroki-month-refresh {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    margin: 0;
+    padding: 2px 8px;
+    border: none;
+    border-radius: 10px;
+    background: var(--brand-green);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    z-index: 2;
+    transition: background 0.15s ease;
+}
+
+.sroki-month-refresh:hover { background: var(--brand-green-dark); }
+.sroki-month-refresh[hidden] { display: none; }
+.sroki-month-refresh:disabled { opacity: 0.6; cursor: default; }
+
+/* ==================== КАЛЕНДАРЬ ВНУТРИ МЕСЯЦА ==================== */
+
+.sroki-calendar {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.sroki-calendar th {
+    padding: 2px 0;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--brand-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: center;
+    border: none;
+}
+
+.sroki-calendar td {
+    height: 26px;
+    padding: 2px;
+    font-size: 0.75rem;
+    text-align: center;
+    vertical-align: middle;
+    border: 1px solid var(--brand-border);
+    border-radius: 4px;
+    background: #ffffff;
+    color: var(--brand-text);
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.sroki-calendar td.is-empty { background: transparent; border: none; cursor: default; }
+
+/* Незаполненный месяц: будни белые, обычные выходные серые. */
+.sroki-calendar td.is-weekend { background: #f7f7f7; color: var(--brand-muted); }
+
+/* Рабочий день — светло-зелёный. */
+.sroki-calendar td.is-working {
+    background: #eaf6ef;
+    border-color: #b9d9c7;
+    color: var(--brand-green-dark);
+}
+
+/* Выходной — светло-розовый. */
+.sroki-calendar td.is-off {
+    background: #fdecec;
+    border-color: #f2b8b8;
+    color: #a94442;
+}
+
+.sroki-calendar td.is-today { outline: 2px solid var(--brand-green); outline-offset: -2px; }
+
+.sroki-day-number { font-weight: 500; }
+
+/* ==================== ЛЕГЕНДА ==================== */
+
+.sroki-legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+    font-size: 0.8rem;
+    color: var(--brand-muted);
+}
+
+.sroki-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+
+.sroki-legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid var(--brand-border);
+}
+
+.sroki-legend-swatch.is-working { background: #eaf6ef; border-color: #b9d9c7; }
+.sroki-legend-swatch.is-off { background: #fdecec; border-color: #f2b8b8; }
+
+/* ==================== ТАБЛИЦА (как в «Просчётах») ==================== */
+
+.sroki-table-wrap {
+    border: 1px solid #ececec;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.sroki-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+
+.sroki-table thead th {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    background: #fafafa;
+    color: #777777;
+    font-weight: 600;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    box-shadow: inset 0 -1px 0 #ececec;
+}
+
+.sroki-table tbody tr { transition: background 0.12s ease; }
+.sroki-table tbody tr + tr td { border-top: 1px dashed #f0f0f0; }
+.sroki-table tbody tr:hover { background: #eaf6ef; }
+
+.sroki-table tbody td {
+    padding: 0.5rem 0.75rem;
+    color: #333333;
+    vertical-align: middle;
+}
+
+.sroki-table .col-actions {
+    width: 5%;
+    text-align: right;
+    padding-left: 0;
+    padding-right: 0.75rem;
+}
+
+/* ==================== РЕДАКТИРУЕМЫЕ ЯЧЕЙКИ ==================== */
+
+.sroki-editable {
+    position: relative;
+    cursor: text;
+}
+
+.sroki-cell-value { display: inline-block; min-height: 1.2em; }
+.sroki-cell-value.is-empty { color: var(--brand-muted); font-style: italic; }
+
+/* Поле ввода лежит поверх ячейки и не меняет её размеров —
+   поэтому при открытии редактирования таблица не прыгает. */
+.sroki-inline-input {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0 0.5rem;
+    border: 1.5px solid var(--brand-green);
+    border-radius: 6px;
+    background: #ffffff;
+    font-family: inherit;
+    font-size: 0.84rem;
+    color: var(--brand-text);
+    box-sizing: border-box;
+    z-index: 3;
+}
+
+.sroki-inline-input:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(11, 134, 97, 0.12);
+}
+
+/* ==================== КРЕСТИК УДАЛЕНИЯ (как в «Просчётах») ==================== */
+
+.sroki-btn-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #b0b0b0;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.sroki-btn-delete:hover {
+    background: #cf6b66;
+    color: #ffffff;
+    border-color: #cf6b66;
+}
+
+/* ==================== УВЕДОМЛЕНИЯ (как в «Просчётах») ==================== */
+
+.sroki-toasts {
+    position: fixed;
+    left: 20px;
+    top: 20px;
+    z-index: 1300;
+    width: 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.sroki-toast {
+    position: relative;
+    pointer-events: auto;
+    border-radius: 8px;
+    padding: 0.5rem 1.4rem 0.5rem 0.7rem;
+    font-family: inherit;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+    animation: srokiToastIn 0.18s ease-out;
+}
+
+.sroki-toast.is-success {
+    background: rgba(228, 244, 236, 0.95);
+    border: 1px solid rgba(11, 134, 97, 0.45);
+    color: #0a6e51;
+}
+
+.sroki-toast.is-error {
+    background: rgba(244, 228, 227, 0.95);
+    border: 1px solid rgba(170, 100, 97, 0.45);
+    color: #7a4441;
+}
+
+@keyframes srokiToastIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.sroki-toast-close {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-size: 0.9rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+.sroki-toast-close:hover { opacity: 1; }
+
+/* ==================== ПОДСКАЗКИ ==================== */
+
+.sroki-hint { margin-top: 0.75rem; font-size: 0.8rem; color: var(--brand-muted); }
+
+/* ==================== АДАПТИВ ==================== */
+
+@media (max-width: 1200px) { .sroki-year-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .sroki-year-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+    .sroki-year-grid { grid-template-columns: 1fr; }
+    .sroki-calendar td { height: 34px; }
+}
+
+/* ==================== КНОПКИ ==================== */
+
+.sroki-btn {
+    display: inline-block;
+    padding: 0.55rem 1.2rem;
+    border: none;
+    border-radius: var(--radius-input);
+    background: var(--brand-green);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.sroki-btn:hover { background: var(--brand-green-dark); }
+
+.sroki-btn--ghost {
+    background: #ffffff;
+    color: var(--brand-green);
+    border: 1.5px solid var(--brand-green);
+}
+
+.sroki-btn--ghost:hover { background: var(--brand-green-light); }
+
+.sroki-btn:disabled { opacity: 0.6; cursor: default; }
+

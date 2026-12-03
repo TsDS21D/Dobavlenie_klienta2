@@ -27,6 +27,7 @@ from .models import (
     OrderNumberAllocation,
 )
 from .services import convert_web_order_to_order, get_site_status_payload
+from sroki.services import compute_terms
 
 def _to_decimal(value):
     """
@@ -363,6 +364,28 @@ def api_receive_order(request):
             add_date = timezone.datetime.fromisoformat(data['add_date'])
         except (ValueError, TypeError):
             add_date = None
+
+
+    # --- Предварительный срок изготовления и доставки ---
+    # Сумма — по изделиям, без доставки. Момент события — дата оформления
+    # с сайта (если пришла), иначе текущее время.
+    items_raw = data.get('items') or []
+    items_sum = Decimal('0.00')
+
+    if isinstance(items_raw, list):
+        for item_data in items_raw:
+            items_sum += _to_decimal(item_data.get('price')) * _to_int(item_data.get('count'), default=1)
+
+    # Доставка определяется способом получения, а не стоимостью:
+    # бесплатная доставка тоже должна получить дату доставки.
+    delivery_name_raw = (data.get('delivery_name') or '').strip()
+    is_delivery = bool(delivery_name_raw) and 'самовывоз' not in delivery_name_raw.lower()
+
+    terms_moment = add_date if add_date is not None else timezone.now()
+    if timezone.is_naive(terms_moment):
+        terms_moment = timezone.make_aware(terms_moment, timezone.get_current_timezone())
+
+    terms = compute_terms(items_sum, terms_moment, is_delivery)
     
     # --- Создаём заявку и её позиции ОДНОЙ транзакцией ---
     #
@@ -401,6 +424,15 @@ def api_receive_order(request):
                 # Снимок доп. полей Moguta (статусы, ссылка на оплату, счёт).
                 # Приходит в JSON как словарь с ключами-ID: {"3": {...}, ...}.
                 op_fields=_to_json(data.get('op_fields')),
+
+                # Сроки, рассчитанные при приёме заявки.
+                ready_datetime=terms['ready_at'],
+                ready_days=terms['days'],
+                delivery_date=terms['delivery_date'],
+                delivery_window_from=terms['delivery_from'],
+                delivery_window_to=terms['delivery_to'],
+                terms_source='site',
+                terms_updated_at=timezone.now(),
             )
 
             # Позиции заявки.
@@ -489,7 +521,17 @@ def api_receive_order(request):
     return JsonResponse({
         'success': True,
         'web_order_id': web_order.id,
-        'message': 'Заявка принята'
+        'message': 'Заявка принята',
+        'terms': {
+            'ready_at': terms['ready_at'].isoformat(),
+            'ready_date': terms['ready_date'].isoformat(),
+            'ready_days': terms['days'],
+            'ready_hour': terms['ready_hour'],
+            'delivery_date': terms['delivery_date'].isoformat() if terms['delivery_date'] else None,
+            'delivery_from': terms['delivery_from'],
+            'delivery_to': terms['delivery_to'],
+            'confirmed': False,
+        },
     }, status=201)
 
 
@@ -2841,4 +2883,180 @@ def api_site_update_customer_type(request):
         'moguta_order_id': moguta_order_id,
         'customer_type': order.customer_type,
         'payment_name': order.payment_name,
+    })
+
+
+# ============================================================================
+# СРОКИ ЗАЯВКИ: ПОДТВЕРЖДЕНИЕ, ПЕРЕСЧЁТ, РУЧНОЕ ИЗМЕНЕНИЕ
+# ============================================================================
+
+@login_required(login_url='/login/')
+@require_POST
+def api_web_order_terms(request, order_id):
+    """
+    Действия со сроком заявки.
+
+    POST /web-orders/api/order/<id>/terms/
+    Тело JSON:
+        {"action": "confirm"}                  — подтвердить текущий срок;
+        {"action": "recompute"}                — пересчитать по правилам;
+        {"action": "manual",
+         "ready_datetime": "2026-12-04T15:00",
+         "delivery_date": "2026-12-07",
+         "delivery_from": 11,
+         "delivery_to": 17}                    — поставить вручную.
+
+    Ручное изменение сбрасывает подтверждение: менеджер должен
+    подтвердить срок заново.
+    """
+    from sroki.services import compute_terms
+    from sroki.models import TermChangeLog
+
+    web_order = get_object_or_404(WebOrder, id=order_id, is_deleted=False)
+
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'error': 'Некорректный JSON'}, status=400)
+
+    action = (data.get('action') or '').strip()
+    old_ready = web_order.ready_datetime
+    source = 'manager'
+
+    if action == 'confirm':
+        web_order.ready_confirmed = True
+        web_order.ready_confirmed_at = timezone.now()
+        web_order.ready_confirmed_by = request.user
+
+    elif action == 'recompute':
+        # Пересчитываем только доставку от текущей готовности.
+        # Саму готовность менеджер задал вручную — не затираем.
+        from sroki.models import TermSettings
+        from sroki.services import next_working_day
+
+        settings_obj = TermSettings.load()
+
+        if web_order.ready_datetime:
+            web_order.delivery_date = next_working_day(web_order.ready_datetime.date())
+
+        web_order.delivery_window_from = settings_obj.delivery_from
+        web_order.delivery_window_to = settings_obj.delivery_to
+
+        # Пересчёт сделал менеджер — срок сразу подтверждён.
+        web_order.ready_confirmed = True
+        web_order.ready_confirmed_at = timezone.now()
+        web_order.ready_confirmed_by = request.user
+
+    elif action == 'manual':
+        raw_ready = (data.get('ready_datetime') or '').strip()
+
+        if raw_ready:
+            try:
+                naive = timezone.datetime.strptime(raw_ready, '%Y-%m-%dT%H:%M')
+            except ValueError:
+                return JsonResponse(
+                    {'success': False, 'error': 'Некорректная дата готовности'},
+                    status=400,
+                )
+            web_order.ready_datetime = timezone.make_aware(
+                naive, timezone.get_current_timezone()
+            )
+
+        raw_delivery = (data.get('delivery_date') or '').strip()
+
+        if raw_delivery:
+            try:
+                web_order.delivery_date = timezone.datetime.strptime(
+                    raw_delivery, '%Y-%m-%d'
+                ).date()
+            except ValueError:
+                return JsonResponse(
+                    {'success': False, 'error': 'Некорректная дата доставки'},
+                    status=400,
+                )
+        else:
+            web_order.delivery_date = None
+
+        # Имена в JSON и имена полей модели различаются:
+        # delivery_from → delivery_window_from, delivery_to → delivery_window_to.
+        for json_field, model_field in (
+            ('delivery_from', 'delivery_window_from'),
+            ('delivery_to', 'delivery_window_to'),
+        ):
+            raw_value = data.get(json_field)
+            if raw_value in (None, ''):
+                continue
+            try:
+                value = int(raw_value)
+            except (TypeError, ValueError):
+                return JsonResponse(
+                    {'success': False, 'error': 'Некорректное окно доставки'},
+                    status=400,
+                )
+            if not (0 <= value <= 23):
+                return JsonResponse(
+                    {'success': False, 'error': 'Часы окна доставки — от 0 до 23'},
+                    status=400,
+                )
+            setattr(web_order, model_field, value)
+
+        # Готовность изменили — дата доставки сдвигается на следующий
+        # рабочий день после новой готовности.
+        if web_order.ready_datetime and (
+            bool((web_order.delivery_name or '').strip())
+            and 'самовывоз' not in (web_order.delivery_name or '').lower()
+        ):
+            from sroki.services import next_working_day
+            web_order.delivery_date = next_working_day(web_order.ready_datetime.date())
+
+        # Любое изменение срока менеджером — сразу подтверждённый срок.
+        web_order.ready_confirmed = True
+        web_order.ready_confirmed_at = timezone.now()
+        web_order.ready_confirmed_by = request.user
+        source = 'manual'
+
+    else:
+        return JsonResponse({'success': False, 'error': 'Неизвестное действие'}, status=400)
+
+    web_order.terms_source = source
+    web_order.terms_updated_at = timezone.now()
+    web_order.save(update_fields=[
+        'ready_datetime',
+        'ready_days',
+        'ready_confirmed',
+        'ready_confirmed_at',
+        'ready_confirmed_by',
+        'delivery_date',
+        'delivery_window_from',
+        'delivery_window_to',
+        'terms_source',
+        'terms_updated_at',
+    ])
+
+    old_value = old_ready.strftime('%d.%m.%Y %H:%M') if old_ready else ''
+    new_value = (
+        web_order.ready_datetime.strftime('%d.%m.%Y %H:%M')
+        if web_order.ready_datetime else ''
+    )
+
+    if old_value != new_value:
+        TermChangeLog.objects.create(
+            object_type=TermChangeLog.OBJECT_WEB_ORDER,
+            object_id=web_order.id,
+            field='ready_datetime',
+            old_value=old_value,
+            new_value=new_value,
+            changed_by=request.user if request.user.is_authenticated else None,
+            source=source,
+            comment='Ручное изменение срока' if action == 'manual' else '',
+        )
+
+    return JsonResponse({
+        'success': True,
+        'confirmed': web_order.ready_confirmed,
+        'ready_datetime': web_order.ready_datetime.isoformat() if web_order.ready_datetime else None,
+        'delivery_date': web_order.delivery_date.isoformat() if web_order.delivery_date else None,
+        'delivery_from': web_order.delivery_window_from,
+        'delivery_to': web_order.delivery_window_to,
+        'terms_source': web_order.terms_source,
     })

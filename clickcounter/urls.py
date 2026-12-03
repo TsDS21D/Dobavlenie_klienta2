@@ -49,6 +49,10 @@ urlpatterns = [
     path('web-calc/', include(('web_calculators.urls', 'web_calculators'), namespace='web_calculators')),
 
 
+    # НОВОЕ ПРИЛОЖЕНИЕ: sroki (сроки изготовления: календарь и уровни)
+    # Все URL, начинающиеся с /sroki/, обрабатываются в sroki.urls
+    path('sroki/', include(('sroki.urls', 'sroki'), namespace='sroki')),
+
     # НОВОЕ ПРИЛОЖЕНИЕ: devices (устройства)
     # Все URL, начинающиеся с /devices/, передаются на обработку в devices.urls
     # namespace='devices' создает пространство имен для этого приложения
