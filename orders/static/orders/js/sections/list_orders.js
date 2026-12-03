@@ -4641,3 +4641,98 @@ function handleStatusChange(event) {
         restoreExpandedCard();
     }
 })();
+
+
+/* ============================================================================
+   СРОКИ В СПИСКЕ ЗАКАЗОВ: окно доставки и пересчёт
+   ============================================================================ */
+
+(function () {
+    'use strict';
+
+    function csrf() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta) {
+            return meta.getAttribute('content') || '';
+        }
+        var match = document.cookie.match(/(^| )csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[2]) : '';
+    }
+
+    function applyResult(block, data) {
+        var from = block.querySelector('[data-terms-field="from"]');
+        var to = block.querySelector('[data-terms-field="to"]');
+
+        if (from) from.value = data.delivery_from || '';
+        if (to) to.value = data.delivery_to || '';
+    }
+
+    function send(block, payload) {
+        return fetch(block.getAttribute('data-url'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrf(),
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify(payload)
+        })
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, data: data };
+                });
+            })
+            .then(function (result) {
+                if (!result.ok || !result.data.success) {
+                    throw new Error(result.data.error || 'Не удалось изменить срок');
+                }
+                applyResult(block, result.data);
+                return result.data;
+            });
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-terms-action]');
+        if (!button) {
+            return;
+        }
+
+        var block = button.closest('.list-orders-terms-row');
+        if (!block) {
+            return;
+        }
+
+        button.disabled = true;
+
+        send(block, { action: button.getAttribute('data-terms-action') })
+            .catch(function (error) {
+                window.alert(error.message);
+            })
+            .finally(function () {
+                button.disabled = false;
+            });
+    });
+
+    document.addEventListener('change', function (event) {
+        var input = event.target.closest('[data-terms-field]');
+        if (!input) {
+            return;
+        }
+
+        var block = input.closest('.list-orders-terms-row');
+        if (!block) {
+            return;
+        }
+
+        var from = block.querySelector('[data-terms-field="from"]');
+        var to = block.querySelector('[data-terms-field="to"]');
+
+        send(block, {
+            action: 'manual',
+            delivery_from: from ? from.value : '',
+            delivery_to: to ? to.value : ''
+        }).catch(function (error) {
+            window.alert(error.message);
+        });
+    });
+})();
