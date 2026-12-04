@@ -3158,8 +3158,9 @@ def api_terms_quote(request):
     Ничего не сохраняет — это только расчёт для корзины.
     """
     import hmac as _hmac
+    from datetime import timedelta
 
-    from sroki.services import compute_terms
+    from sroki.services import compute_terms, is_working_day, next_working_day
 
     expected_secret = getattr(settings, 'BUKVA_API_SECRET', '')
     provided_secret = request.headers.get('X-Beauty-Secret', '')
@@ -3182,11 +3183,28 @@ def api_terms_quote(request):
     except (InvalidOperation, TypeError, ValueError):
         return JsonResponse({'success': False, 'error': 'Некорректная сумма'}, status=400)
 
+    moment = timezone.now()
     terms = compute_terms(
         amount,
-        moment=timezone.now(),
+        moment=moment,
         is_delivery=bool(data.get('is_delivery')),
     )
+
+    # Дедлайн: до какого момента действует этот срок.
+    # Если сегодня рабочий день и ещё не отсечка — сегодня,
+    # иначе ближайший рабочий день.
+    local_moment = timezone.localtime(moment)
+    from sroki.models import TermSettings
+    settings_obj = TermSettings.load()
+    cutoff_hour = settings_obj.cutoff_hour
+
+    if is_working_day(local_moment.date()) and local_moment.hour < cutoff_hour:
+        cutoff_date = local_moment.date()
+    else:
+        candidate = local_moment.date()
+        if local_moment.hour >= cutoff_hour:
+            candidate = candidate + timedelta(days=1)
+        cutoff_date = candidate if is_working_day(candidate) else next_working_day(candidate)
 
     return JsonResponse({
         'success': True,
@@ -3199,4 +3217,6 @@ def api_terms_quote(request):
         'delivery_from': terms['delivery_from'],
         'delivery_to': terms['delivery_to'],
         'days': terms['days'],
+        'cutoff_date': cutoff_date.isoformat(),
+        'cutoff_is_today': cutoff_date == local_moment.date(),
     })
