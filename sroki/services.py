@@ -9,7 +9,8 @@ services.py для приложения sroki
   • сумма — изделия без доставки, после скидок;
   • если событие (заказ или оплата) произошло в час отсечки или позже,
     отсчёт начинается со следующего календарного дня;
-  • старт — первый рабочий день строго после точки отсчёта;
+  • старт — сама точка отсчёта, если это рабочий день, иначе первый
+    рабочий день после неё;
   • готовность — через N рабочих дней после старта, в час готовности;
   • доставка — следующий рабочий день после готовности.
 
@@ -114,7 +115,14 @@ def compute_terms(amount, moment=None, is_delivery=False):
 
     days = tier_days_for_amount(amount)
 
-    start_date = next_working_day(base_date)
+    # День заказа считается первым днём производства, если это рабочий
+    # день и заказ успели оформить до отсечки. Иначе старт — следующий
+    # рабочий день.
+    if is_working_day(base_date):
+        start_date = base_date
+    else:
+        start_date = next_working_day(base_date)
+
     ready_date = add_working_days(start_date, days)
 
     tz = timezone.get_current_timezone()
