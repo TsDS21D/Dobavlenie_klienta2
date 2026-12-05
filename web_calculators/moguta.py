@@ -155,7 +155,7 @@ class MogutaClient:
         self.token = token
         self.secret = secret
         self.timeout = timeout
-        self.api_url = f"{self.base_url}/api"
+        self.api_url = f"{self.base_url}/api/"
 
     # ------------------------------------------------------------------
     # Внутреннее: подпись и отправка
