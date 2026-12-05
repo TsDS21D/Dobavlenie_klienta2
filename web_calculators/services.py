@@ -1103,7 +1103,29 @@ def build_webcalc_title(calculator, payload):
         if w and h:
             title_parts.append(f"{int(round(float(w)))}×{int(round(float(h)))} мм")
 
-    title_parts.append(f"{circulation} шт.")
+    # Количество макетов — показываем, только если их больше одного.
+    layouts_qty = 1
+    if first_comp:
+        work_quantities = first_data.get('work_quantities') or {}
+        work_ids = first_data.get('work_ids') or []
+        for cw in first_comp.works.all().select_related('work'):
+            if not cw.show_quantity:
+                continue
+            is_on = (
+                cw.trigger == 'always'
+                or (cw.trigger == 'lamination' and first_data.get('lamination_enabled'))
+                or (cw.trigger == 'optional' and cw.work_id in work_ids)
+            )
+            if not is_on:
+                continue
+            qty = int(work_quantities.get(str(cw.work_id), 1) or 1)
+            if qty > layouts_qty:
+                layouts_qty = qty
+
+    circulation_text = f'{circulation} шт.'
+    if layouts_qty > 1:
+        circulation_text += f' (количество макетов: {layouts_qty})'
+    title_parts.append(circulation_text)
 
     combo = first_data.get('print_combo')
     if combo and combo in COMBO_TEXTS:
