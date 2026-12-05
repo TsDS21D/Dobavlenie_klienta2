@@ -15,6 +15,9 @@ API-эндпоинты отдают JSON. Страница — обычный HT
 import json                                       # Разбор JSON тела запроса
 import time                                       # ВРЕМЕННАЯ ДИАГНОСТИКА: замер шагов
 import logging                                    # ВРЕМЕННАЯ ДИАГНОСТИКА: лог шагов
+import hmac                                       # Подпись пакета для сайта
+import hashlib                                    # HMAC-SHA256
+from django.conf import settings                  # BUKVA_SENDER_TOKEN
 logger = logging.getLogger(__name__)              # ВРЕМЕННАЯ ДИАГНОСТИКА
 from django.http import JsonResponse              # JSON-ответ
 from django.shortcuts import render, get_object_or_404
@@ -30,7 +33,6 @@ from calculator.services_webcalc import apply_unit_price_rounding
 
 # ===== ИМПОРТЫ НАШИХ МОДУЛЕЙ =====
 from .models import WebCalculator
-from .moguta import get_client, MogutaError
 from .services import (
     get_options,
     calculate_price,
@@ -313,52 +315,38 @@ def web_calculator_add_to_cart_api(request, slug):
             'error_code': 'build_error',
         }, status=500)
 
-    # ===== 4. Создаём товар в Moguta через API =====
+    # ===== 4. Подписываем данные товара для сайта =====
     logger.warning('add-to-cart: build %.2f s', time.time() - _t)
-    try:
-        client = get_client()
 
-        # ВРЕМЕННАЯ ДИАГНОСТИКА: замер каждого вызова Moguta API.
-        _t = time.time()
-
-        # Первый вызов — создаёт товар.
-        client.import_product(product_data)
-        logger.warning('add-to-cart: import#1 %.2f s', time.time() - _t)
-
-        _t = time.time()
-        # importProduct не возвращает id — получаем его отдельным запросом.
-        created = client.get_product_by_code(product_data['code'])
-        logger.warning('add-to-cart: get-id %.2f s', time.time() - _t)
-        product_id = created.get('id') if created else None
-        if not product_id:
-            return JsonResponse({
-                'success': False,
-                'error': 'Товар создан, но не удалось получить его id',
-                'error_code': 'product_id_not_found',
-            }, status=500)
-    except MogutaError as e:
-        # Технические детали — в лог, клиенту — понятный текст.
-        logger.warning('add-to-cart: ошибка Moguta API: %s', e)
-
+    secret = getattr(settings, 'BUKVA_SENDER_TOKEN', '')
+    if not secret:
         return JsonResponse({
             'success': False,
-            'error': 'Не удалось добавить товар. Попробуйте ещё раз через минуту.',
-            'error_code': 'moguta_unavailable',
-        }, status=502)
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return JsonResponse({
-            'success': False,
-            'error': f'Внутренняя ошибка при обращении к Moguta: {e}',
-            'error_code': 'internal_error',
+            'error': 'Не настроен секрет передачи товара на сайт',
+            'error_code': 'import_secret_missing',
         }, status=500)
 
-    # ===== 5. Успех — возвращаем данные клиенту =====
+    payload_json = json.dumps(
+        product_data,
+        ensure_ascii=False,
+        separators=(',', ':'),
+    )
+    ts = int(time.time())
+    signature = hmac.new(
+        secret.encode('utf-8'),
+        f'{payload_json}|{ts}'.encode('utf-8'),
+        hashlib.sha256,
+    ).hexdigest()
+
+    # ===== 5. Успех — отдаём пакет, товар создаст сайт =====
     return JsonResponse({
         'success': True,
-        'product_id': product_id,
-        'product_code': product_data['code'],       # например, "PR-42"
+        'import': {
+            'payload': payload_json,
+            'sig': signature,
+            'ts': ts,
+        },
+        'product_code': product_data['code'],
         'product_title': product_data['title'],
         'price': float(rounded_price),
         'proschet_id': proschet.id,

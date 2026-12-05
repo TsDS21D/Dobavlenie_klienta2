@@ -2089,6 +2089,36 @@ var WC = {
                 // postMessage с несуществующим product_id.
                 return;
             }
+            // ===== Товар создаёт сайт =====
+            // ИС отдала подписанный пакет (data.import). Отправляем его
+            // на эндпоинт сайта — он создаст товар и вернёт product_id.
+            // Запрос синхронный, чтобы не перестраивать всю цепочку
+            // обработки; позже заменим на асинхронный.
+            if (data.import && data.import.payload && data.import.sig) {
+                var importResult = null;
+                try {
+                    var xhr = new XMLHttpRequest();
+                    xhr.open('POST', '/beauty-import.php', false);
+                    xhr.setRequestHeader('Content-Type', 'application/json');
+                    xhr.send(JSON.stringify({
+                        payload: data.import.payload,
+                        sig: data.import.sig,
+                        ts: data.import.ts
+                    }));
+                    importResult = JSON.parse(xhr.responseText);
+                } catch (importError) {
+                    console.error('beauty-import failed:', importError);
+                }
+
+                if (!importResult || importResult.status !== 'ok' || !importResult.product_id) {
+                    self.showError('Не удалось подготовить товар. Попробуйте через минуту.');
+                    if (btn) { btn.disabled = false; btn.textContent = originalText; }
+                    return;
+                }
+
+                data.product_id = importResult.product_id;
+            }
+
 
             // Успех: отдаём product_id родителю через postMessage.
             try {
