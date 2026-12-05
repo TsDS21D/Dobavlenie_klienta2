@@ -109,6 +109,7 @@ def web_calculator_price_api(request, slug):
         }, status=400)
 
     # Расчёт.
+    _t = time.time()
     try:
         result = calculate_price(calculator, payload)
     except OrderCalculationError as e:
@@ -231,6 +232,7 @@ def web_calculator_add_to_cart_api(request, slug):
     # ===== 1. Считаем цену — для логирования и как быстрый чек валидации =====
     # Если payload некорректен, calculate_price бросит OrderCalculationError,
     # и мы вернём клиенту понятную ошибку (не создавая просчёт в БД).
+    _t = time.time()
     try:
         result = calculate_price(calculator, payload)
     except OrderCalculationError as e:
@@ -243,10 +245,12 @@ def web_calculator_add_to_cart_api(request, slug):
             'error': f'Внутренняя ошибка расчёта: {e}',
             'error_code': 'internal_error',
         }, status=500)
-
+    
+    logger.warning('add-to-cart: calc %.2f s', time.time() - _t)
     # ===== 2. Создаём РЕАЛЬНЫЙ просчёт в БД =====
     # Это «якорь», по которому потом будем пересчитывать актуальную цену
     # (когда клиент откроет корзину на bukva-a.ru).
+    _t = time.time()
     try:
         proschet = create_proschet_from_webcalc(calculator, payload, user=None)
     except OrderCalculationError as e:
@@ -261,7 +265,7 @@ def web_calculator_add_to_cart_api(request, slug):
             'error': f'Ошибка создания просчёта: {e}',
             'error_code': 'proschet_creation_error',
         }, status=500)
-
+    logger.warning('add-to-cart: proschet %.2f s', time.time() - _t)
     # ===== 2.1. Помечаем просчёт как «из корзины сайта» =====
     # Такой просчёт — технический якорь для корзины на bukva-a.ru:
     #   • по его номеру (PR-N) сайт запрашивает актуальную цену;
@@ -282,6 +286,7 @@ def web_calculator_add_to_cart_api(request, slug):
 
     # ===== 3. Собираем данные товара для Moguta =====
     # Передаём proschet — из него берётся номер (code) и итоговая цена.
+    _t = time.time()
     try:
         # BEAUTY-PRINT: цену товара подгоняем так же, как страница просчёта,
         # иначе клиент сразу после добавления в корзину видит СЫРУЮ сумму
@@ -309,6 +314,7 @@ def web_calculator_add_to_cart_api(request, slug):
         }, status=500)
 
     # ===== 4. Создаём товар в Moguta через API =====
+    logger.warning('add-to-cart: build %.2f s', time.time() - _t)
     try:
         client = get_client()
 
