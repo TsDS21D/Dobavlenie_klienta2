@@ -1107,7 +1107,7 @@ def build_webcalc_title(calculator, payload):
 
     combo = first_data.get('print_combo')
     if combo and combo in COMBO_TEXTS:
-        title_parts.append(COMBO_TEXTS[combo])
+        title_parts.append(f'{COMBO_TEXTS[combo]} печать')
 
     # Бумага: клиентское название из настроек калькулятора.
     if first_comp and first_data.get('paper_id'):
@@ -1142,13 +1142,15 @@ def build_webcalc_title(calculator, payload):
                 except Material.DoesNotExist:
                     film_name = ''
 
-        side = first_data.get('lamination_side', 'single')
-        side_text = 'двусторонняя' if side == 'double' else 'односторонняя'
+        side = first_data.get('lamination_side')
+        if side not in ('single', 'duplex'):
+            side = first_comp.default_lamination_side or 'single'
+        side_text = 'двусторонняя' if side == 'duplex' else 'односторонняя'
 
         if film_name:
-            title_parts.append(f'ламинация «{film_name}», {side_text}')
+            title_parts.append(f'{side_text} ламинация «{film_name}»')
         else:
-            title_parts.append(f'ламинация, {side_text}')
+            title_parts.append(f'{side_text} ламинация')
 
     # Скругление углов — если эта работа включена.
     if first_comp:
