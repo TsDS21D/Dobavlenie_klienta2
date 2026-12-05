@@ -326,13 +326,6 @@ def web_calculator_add_to_cart_api(request, slug):
         logger.warning('add-to-cart: import#1 %.2f s', time.time() - _t)
 
         _t = time.time()
-        # Второй вызов — Moguta идёт в ветку «обновление» и корректно
-        # привязывает значения характеристик (createProductStringProp
-        # работает только в этой ветке).
-        client.import_product(product_data)
-        logger.warning('add-to-cart: import#2 %.2f s', time.time() - _t)
-
-        _t = time.time()
         # importProduct не возвращает id — получаем его отдельным запросом.
         created = client.get_product_by_code(product_data['code'])
         logger.warning('add-to-cart: get-id %.2f s', time.time() - _t)
