@@ -1072,7 +1072,9 @@ def build_webcalc_title(calculator, payload):
     Собирает подробное название изделия из параметров веб-калькулятора.
 
     Пример результата:
-        «Визитки, 90×50 мм, 2550 шт., цветная двусторонняя, Меловка матовая 350 г/кв.м»
+        «Визитки, 85×55 мм, 5000 шт., цветная двусторонняя,
+         Офсетная бумага 350 г/кв.м, ламинация «Софт тач», двусторонняя,
+         скругление углов»
 
     Аргументы:
         calculator — экземпляр WebCalculator (даёт первую часть названия);
@@ -1083,15 +1085,13 @@ def build_webcalc_title(calculator, payload):
               (такая длина у поля Proschet.title и у товара в Moguta).
     """
     from sklad.models import Material   # локальный импорт: модуль тяжёлый
+    from .models import WebCalculatorComponentPaper, WebCalculatorComponentFilm
 
     circulation = int(payload.get('circulation', 0) or 0)
     components_in = payload.get('components') or []
     comps_by_id = {c.id: c for c in calculator.components.all()}
 
-    # Расшифровка печати — общий словарь модуля (см. COMBO_TEXTS выше).
-
-    # Название строим по первому компоненту — так же, как это делал
-    # build_product_for_webcalc до выноса в общую функцию.
+    # Название строим по первому компоненту.
     first_data = components_in[0] if components_in else {}
     first_comp = comps_by_id.get(first_data.get('component_id'))
 
@@ -1109,12 +1109,64 @@ def build_webcalc_title(calculator, payload):
     if combo and combo in COMBO_TEXTS:
         title_parts.append(COMBO_TEXTS[combo])
 
-    if first_data.get('paper_id'):
-        try:
-            paper = Material.objects.get(id=first_data['paper_id'])
-            title_parts.append(paper.name)
-        except Material.DoesNotExist:
-            pass
+    # Бумага: клиентское название из настроек калькулятора.
+    if first_comp and first_data.get('paper_id'):
+        paper_name = ''
+        paper_link = WebCalculatorComponentPaper.objects.filter(
+            component=first_comp,
+            material_id=first_data['paper_id'],
+        ).first()
+        if paper_link and paper_link.customer_name:
+            paper_name = paper_link.customer_name
+        else:
+            try:
+                paper_name = Material.objects.get(id=first_data['paper_id']).name
+            except Material.DoesNotExist:
+                paper_name = ''
+        if paper_name:
+            title_parts.append(paper_name)
+
+    # Ламинация: клиентское название плёнки и сторона.
+    if first_comp and first_data.get('lamination_enabled') and first_comp.lamination_enabled:
+        film_name = ''
+        if first_data.get('film_id'):
+            film_link = WebCalculatorComponentFilm.objects.filter(
+                component=first_comp,
+                material_id=first_data['film_id'],
+            ).first()
+            if film_link and film_link.customer_name:
+                film_name = film_link.customer_name
+            else:
+                try:
+                    film_name = Material.objects.get(id=first_data['film_id']).name
+                except Material.DoesNotExist:
+                    film_name = ''
+
+        side = first_data.get('lamination_side', 'single')
+        side_text = 'двусторонняя' if side == 'double' else 'односторонняя'
+
+        if film_name:
+            title_parts.append(f'ламинация «{film_name}», {side_text}')
+        else:
+            title_parts.append(f'ламинация, {side_text}')
+
+    # Скругление углов — если эта работа включена.
+    if first_comp:
+        work_ids = first_data.get('work_ids') or []
+        rounded = False
+        for cw in first_comp.works.all().select_related('work'):
+            if cw.work.name != 'Скругление углов':
+                continue
+            is_on = (
+                cw.trigger == 'always'
+                or (cw.trigger == 'lamination' and first_data.get('lamination_enabled'))
+                or (cw.trigger == 'optional' and cw.work_id in work_ids)
+            )
+            if is_on:
+                rounded = True
+                break
+        if rounded:
+            title_parts.append('скругление углов')
 
     return ', '.join(title_parts)[:200]
 
@@ -1531,6 +1583,7 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
     from django.conf import settings
     from sklad.models import Material
     from decimal import Decimal
+    from .models import WebCalculatorComponentPaper, WebCalculatorComponentFilm
 
     circulation = int(payload.get('circulation', 0))
     components_in = payload.get('components') or []
@@ -1602,22 +1655,37 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
             lines.append(f'<li><b>Печать:</b> {combo_text}</li>')
 
         if comp_in.get('paper_id'):
-            try:
-                paper = Material.objects.get(id=comp_in['paper_id'])
-                lines.append(f'<li><b>Бумага:</b> {paper.name}</li>')
-            except Material.DoesNotExist:
-                pass
+            paper_name = ''
+            paper_link = WebCalculatorComponentPaper.objects.filter(
+                component=comp,
+                material_id=comp_in['paper_id'],
+            ).first()
+            if paper_link and paper_link.customer_name:
+                paper_name = paper_link.customer_name
+            else:
+                try:
+                    paper_name = Material.objects.get(id=comp_in['paper_id']).name
+                except Material.DoesNotExist:
+                    paper_name = ''
+            if paper_name:
+                lines.append(f'<li><b>Бумага:</b> {paper_name}</li>')
 
         if comp_in.get('lamination_enabled') and comp.lamination_enabled:
             side = comp_in.get('lamination_side', 'single')
             side_text = 'односторонняя' if side == 'single' else 'двусторонняя'
             film_name = ''
             if comp_in.get('film_id'):
-                try:
-                    film = Material.objects.get(id=comp_in['film_id'])
-                    film_name = film.name
-                except Material.DoesNotExist:
-                    pass
+                film_link = WebCalculatorComponentFilm.objects.filter(
+                    component=comp,
+                    material_id=comp_in['film_id'],
+                ).first()
+                if film_link and film_link.customer_name:
+                    film_name = film_link.customer_name
+                else:
+                    try:
+                        film_name = Material.objects.get(id=comp_in['film_id']).name
+                    except Material.DoesNotExist:
+                        film_name = ''
             laminator_name = comp.laminator.name if comp.laminator else '—'
             lines.append(
                 f'<li><b>Ламинация:</b> {laminator_name}, {film_name}, {side_text}</li>'
@@ -1694,26 +1762,41 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
             })
 
         if comp_in.get('paper_id'):
-            try:
-                paper = Material.objects.get(id=comp_in['paper_id'])
+            paper_name = ''
+            paper_link = WebCalculatorComponentPaper.objects.filter(
+                component=comp,
+                material_id=comp_in['paper_id'],
+            ).first()
+            if paper_link and paper_link.customer_name:
+                paper_name = paper_link.customer_name
+            else:
+                try:
+                    paper_name = Material.objects.get(id=comp_in['paper_id']).name
+                except Material.DoesNotExist:
+                    paper_name = ''
+            if paper_name:
                 properties_list.append({
                     'name':  f'{prefix}Бумага',
                     'type':  'string',
-                    'value': paper.name,
+                    'value': paper_name,
                 })
-            except Material.DoesNotExist:
-                pass
 
         if comp_in.get('lamination_enabled') and comp.lamination_enabled:
             side = comp_in.get('lamination_side', 'single')
             side_text = 'односторонняя' if side == 'single' else 'двусторонняя'
             film_name = ''
             if comp_in.get('film_id'):
-                try:
-                    film = Material.objects.get(id=comp_in['film_id'])
-                    film_name = film.name
-                except Material.DoesNotExist:
-                    pass
+                film_link = WebCalculatorComponentFilm.objects.filter(
+                    component=comp,
+                    material_id=comp_in['film_id'],
+                ).first()
+                if film_link and film_link.customer_name:
+                    film_name = film_link.customer_name
+                else:
+                    try:
+                        film_name = Material.objects.get(id=comp_in['film_id']).name
+                    except Material.DoesNotExist:
+                        film_name = ''
             laminator_name = comp.laminator.name if comp.laminator else ''
             parts = [p for p in [film_name, laminator_name, side_text] if p]
             properties_list.append({
