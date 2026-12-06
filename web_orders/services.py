@@ -598,6 +598,7 @@ def convert_web_order_to_order(web_order, created_by=None):
             # tovar не указываем: позиции нет в справочнике товаров.
             # Поле nullable, а снимок name/article/price хранит всё нужное.
             name=item.name or 'Позиция без названия',
+            properties=item.properties or '',
             article=code,
             quantity=item.count or 1,
             price=item.price or Decimal('0.00'),

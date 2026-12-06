@@ -1533,6 +1533,12 @@ class OrderTovar(models.Model):
         verbose_name='Название',
         max_length=200
     )
+    properties = models.TextField(
+        verbose_name='Параметры',
+        blank=True,
+        default='',
+        help_text='Характеристики изделия из заявки сайта',
+    )
 
     # Снимок артикула на момент добавления (может быть пустым).
     article = models.CharField(
