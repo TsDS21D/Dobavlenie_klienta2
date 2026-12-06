@@ -684,6 +684,7 @@ select.list-orders-payment-select {
 
 .list-orders-product-header-row {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
     width: 100%;
@@ -1611,8 +1612,10 @@ select.list-orders-payment-select {
 /* Параметры изделия под названием в карточке заказа. */
 .list-orders-product-props {
     display: block;
-    margin-top: 0.35rem;
+    flex: 0 0 100%;
+    order: 10;
+    margin-top: 0.2rem;
     color: #8a9a95;
-    font-size: 0.78rem;
-    line-height: 1.45;
+    font-size: 0.72rem;
+    line-height: 1.4;
 }
