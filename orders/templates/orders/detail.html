@@ -129,16 +129,30 @@
                     <div class="list-orders-card-details" style="display: block;">
                         <div class="list-orders-details-grid">
                             
-                            <div class="list-orders-detail-item list-orders-expanded-comment-delivery" style="grid-column: 1 / -1;">
-                                <div class="list-orders-expanded-comment-wrap">
-                                    <span class="list-orders-detail-label">Комментарий:</span>
-                                    <span class="list-orders-detail-value editable-cell"
-                                          data-field="comment"
-                                          data-original-value="{{ order.comment|default:'' }}">
-                                        {{ order.comment|default:"—" }}
-                                    </span>
+                            <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
+                                <!-- Комментарий: заголовок, белая карточка-предпросмотр
+                                     в две строки и раскрытие «Подробно». -->
+                                <div class="list-orders-comment-block">
+                                    <div class="list-orders-comment-title">Комментарий</div>
+                                    <div class="list-orders-comment-box">
+                                        <span class="list-orders-comment-text editable-cell"
+                                              data-field="comment"
+                                              data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
+                                    </div>
+                                    <div class="list-orders-comment-toggle-row">
+                                        <button type="button" class="list-orders-comment-toggle" title="Подробно">
+                                            <span class="list-orders-toggle-arrow">▼</span>
+                                            <span class="list-orders-toggle-label">Подробно</span>
+                                        </button>
+                                    </div>
                                 </div>
 
+                                <div class="list-orders-delivery-head">
+                                    <button type="button" class="list-orders-delivery-toggle" title="Показать или скрыть блок доставки">
+                                        <span class="list-orders-toggle-arrow">▼</span>
+                                    </button>
+                                    <div class="list-orders-delivery-title{% if order.is_delivery %} list-orders-delivery-title--active{% endif %}">Доставка</div>
+                                </div>
                                 <div class="list-orders-delivery-block list-orders-delivery-box">
                                     <div class="list-orders-delivery-details {% if not order.is_delivery %}hidden{% endif %}" id="delivery-details-{{ order.id }}">
                                         <input type="date" class="list-orders-delivery-input" data-field="delivery_date" data-order-id="{{ order.id }}" value="{{ order.delivery_date|date:'Y-m-d' }}" title="Дата доставки">
@@ -159,8 +173,11 @@
                                 </div>
                             </div>
 
-                            <div class="list-orders-detail-item" style="grid-column: 1 / -1; margin-top: 0.5rem;">
+                            <div class="list-orders-detail-item" style="grid-column: 1 / -1;">
                                 <div class="list-orders-products-wrap">
+                                    {% if products %}
+                                        <div class="list-orders-products-title">Изделия</div>
+                                    {% endif %}
                                     {% for product in products %}
                                         <div class="list-orders-product-item" data-product-id="{{ product.id }}">
                                             <div class="list-orders-product-header-row">
@@ -184,15 +201,13 @@
                                             </div>
                                             <div class="list-orders-product-expanded" style="display: none;"></div>
                                         </div>
-                                    {% empty %}
-                                        <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
                                     {% endfor %}
                                 </div>
                             </div>
 
                             {% if tovary %}
                             <div class="list-orders-tovary-wrap">
-                                <div class="list-orders-tovary-title">Товары</div>
+                                <div class="list-orders-tovary-title{% if not products %} list-orders-tovary-title--no-line{% endif %}">Товары</div>
                                 {% for tovar in tovary %}
                                     <div class="list-orders-tovar-item" data-tovar-id="{{ tovar.id }}">
                                         <span class="list-orders-tovar-number">{{ forloop.counter }}.</span>

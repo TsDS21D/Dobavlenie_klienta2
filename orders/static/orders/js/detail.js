@@ -183,6 +183,7 @@
                     });
                 }
                 showNotification('Сохранено', 'success');
+                document.dispatchEvent(new Event('beauty-comment-updated'));
             }
         }).catch(() => { cancelEdit(cell, originalValue); showNotification('Ошибка сети', 'error'); });
     }
@@ -1544,5 +1545,61 @@
         }).catch(function (error) {
             window.alert(error.message);
         });
+    });
+})();
+
+/* ==========================================================================
+   КОММЕНТАРИЙ: «ПОДРОБНО» И ПРЕДПРОСМОТР В ДВЕ СТРОКИ
+   ==========================================================================
+   Текст в карточке комментария обрезан двумя строками (CSS line-clamp).
+   Кнопка «Подробно» снимает ограничение; у коротких комментариев кнопка
+   не нужна — класс --short прячет её. */
+(function () {
+    function initCommentPreviews() {
+        document.querySelectorAll('.list-orders-comment-block').forEach(function (block) {
+            if (block.classList.contains('is-open')) return;
+
+            var text = block.querySelector('.list-orders-comment-text');
+            if (!text) return;
+
+            var fitsPreview = text.scrollHeight <= text.clientHeight + 1;
+            block.classList.toggle('list-orders-comment-block--short', fitsPreview);
+        });
+    }
+
+    document.addEventListener('click', function (event) {
+        var btn = event.target.closest('.list-orders-comment-toggle');
+        if (!btn) return;
+
+        var block = btn.closest('.list-orders-comment-block');
+        if (!block) return;
+
+        block.classList.toggle('is-open');
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCommentPreviews);
+    } else {
+        initCommentPreviews();
+    }
+
+    // После сохранения комментария текст мог измениться — пересчитываем.
+    document.addEventListener('beauty-comment-updated', initCommentPreviews);
+})();
+
+/* ==========================================================================
+   ДОСТАВКА: СТРЕЛКА «СВЕРНУТЬ / РАЗВЕРНУТЬ»
+   ==========================================================================
+   Если доставки нет, блок свёрнут по умолчанию (класс ставит шаблон).
+   Стрелка под заголовком «Доставка» переключает is-delivery-collapsed. */
+(function () {
+    document.addEventListener('click', function (event) {
+        var btn = event.target.closest('.list-orders-delivery-toggle');
+        if (!btn) return;
+
+        var wrapper = btn.closest('.list-orders-expanded-comment-delivery');
+        if (!wrapper) return;
+
+        wrapper.classList.toggle('is-delivery-collapsed');
     });
 })();

@@ -31,9 +31,12 @@ orders/templates/orders/index.html
 
 {% block content %}
 
-    <!-- Заголовок страницы с логотипом типографии. -->
+    <!-- Заголовок страницы с логотипом типографии.
+         Логотип лежит в статике приложения: внешний адрес bukva-a.ru
+         периодически отвечает 503, и тогда вместо картинки в h1
+         попадал alt-текст, разваливая заголовок. -->
     <h1>
-        <img src="https://www.bukva-a.ru/uploads/logo/logo300.png"
+        <img src="{% static 'orders/img/logo300.png' %}"
              alt="Типография &quot;Буква А&quot;"
              title="Типография &quot;Буква А&quot;"
              width="130">

@@ -288,16 +288,13 @@ a.nav-btn {
     box-sizing: border-box;
 }
 
-/* Строка сроков — вторая строка внутри блока доставки. */
+/* Строка сроков — теперь часть общей строки блока доставки
+   (без переноса на вторую строку и без разделителя). */
 .list-orders-terms-row {
-    flex-basis: 100%;
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed #e0e0e0;
 }
 
 .list-orders-terms-label {

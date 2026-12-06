@@ -123,20 +123,33 @@ orders/templates/orders/sections/_order_rows.html
                 <!-- БЛОК С ПОДРОБНОСТЯМИ -->
                 <div class="list-orders-card-details">
                     <div class="list-orders-details-grid">
-                         <!-- Комментарий + Доставка (в одну строку) -->
-                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery" style="grid-column: 1 / -1;">
+                         <!-- Доставка + Комментарий (стопкой, во всю ширину) -->
+                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Левая половина: Комментарий -->
-                            <div class="list-orders-expanded-comment-wrap">
-                                <span class="list-orders-detail-label">Комментарий:</span>
-                                <span class="list-orders-detail-value editable-cell"
-                                      data-field="comment"
-                                      data-original-value="{{ order.comment|default:'' }}">
-                                    {{ order.comment|default:"—" }}
-                                </span>
+                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
+                                 в две строки и раскрытие «Подробно». -->
+                            <div class="list-orders-comment-block">
+                                <div class="list-orders-comment-title">Комментарий</div>
+                                <div class="list-orders-comment-box">
+                                    <span class="list-orders-comment-text editable-cell"
+                                          data-field="comment"
+                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
+                                </div>
+                                <div class="list-orders-comment-toggle-row">
+                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
+                                        <span class="list-orders-toggle-arrow">▼</span>
+                                        <span class="list-orders-toggle-label">Подробно</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Правая половина: Доставка -->
+                            <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
+                            <div class="list-orders-delivery-head">
+                                <button type="button" class="list-orders-delivery-toggle" title="Показать или скрыть блок доставки">
+                                    <span class="list-orders-toggle-arrow">▼</span>
+                                </button>
+                                <div class="list-orders-delivery-title{% if order.is_delivery %} list-orders-delivery-title--active{% endif %}">Доставка</div>
+                            </div>
                             <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
@@ -186,8 +199,11 @@ orders/templates/orders/sections/_order_rows.html
 
                         <!-- Изделия -->
                         <!-- БЛОК С ИЗДЕЛИЯМИ -->
-                        <div class="list-orders-detail-item" style="grid-column: 1 / -1; margin-top: 0.5rem;">
+                        <div class="list-orders-detail-item" style="grid-column: 1 / -1;">
                             <div class="list-orders-products-wrap">
+                                {% if order.products.all %}
+                                    <div class="list-orders-products-title">Изделия</div>
+                                {% endif %}
                                 {% for product in order.products.all %}
                                     {# Карточка изделия. #}
                                     {# data-product-id добавлен, чтобы работали: #}
@@ -238,8 +254,6 @@ orders/templates/orders/sections/_order_rows.html
                                         </div>
                                         {% include 'orders/sections/_files_product.html' %}
                                     </div>
-                                    {% empty %}
-                                        <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
                                     {% endfor %}
                                 </div>
                             </div>
@@ -249,7 +263,7 @@ orders/templates/orders/sections/_order_rows.html
                                  (CSS .list-orders-tovary-wrap). См. ТЗ. -->
                             {% if order.tovary.all %}
                             <div class="list-orders-tovary-wrap">
-                                <div class="list-orders-tovary-title">Товары</div>
+                                <div class="list-orders-tovary-title{% if not order.products.all %} list-orders-tovary-title--no-line{% endif %}">Товары</div>
                                 {% for tovar in order.tovary.all %}
                                     {# Одна строка товара. Поля quantity / price / discount — #}
                                     {# редактируются инлайн (двойной клик). Кнопка × удаляет. #}
@@ -530,19 +544,32 @@ orders/templates/orders/sections/_order_rows.html
                 <div class="list-orders-card-details">
                     <div class="list-orders-details-grid">
                         <!-- Комментарий + Доставка (в одну строку) -->
-                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery" style="grid-column: 1 / -1;">
+                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Левая половина: Комментарий -->
-                            <div class="list-orders-expanded-comment-wrap">
-                                <span class="list-orders-detail-label">Комментарий:</span>
-                                <span class="list-orders-detail-value editable-cell"
-                                      data-field="comment"
-                                      data-original-value="{{ order.comment|default:'' }}">
-                                    {{ order.comment|default:"—" }}
-                                </span>
+                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
+                                 в две строки и раскрытие «Подробно». -->
+                            <div class="list-orders-comment-block">
+                                <div class="list-orders-comment-title">Комментарий</div>
+                                <div class="list-orders-comment-box">
+                                    <span class="list-orders-comment-text editable-cell"
+                                          data-field="comment"
+                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
+                                </div>
+                                <div class="list-orders-comment-toggle-row">
+                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
+                                        <span class="list-orders-toggle-arrow">▼</span>
+                                        <span class="list-orders-toggle-label">Подробно</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Правая половина: Доставка -->
+                            <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
+                            <div class="list-orders-delivery-head">
+                                <button type="button" class="list-orders-delivery-toggle" title="Показать или скрыть блок доставки">
+                                    <span class="list-orders-toggle-arrow">▼</span>
+                                </button>
+                                <div class="list-orders-delivery-title{% if order.is_delivery %} list-orders-delivery-title--active{% endif %}">Доставка</div>
+                            </div>
                             <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
@@ -591,8 +618,11 @@ orders/templates/orders/sections/_order_rows.html
                         </div>
 
                         <!-- БЛОК С ИЗДЕЛИЯМИ -->
-                        <div class="list-orders-detail-item" style="grid-column: 1 / -1; margin-top: 0.5rem;">
+                        <div class="list-orders-detail-item" style="grid-column: 1 / -1;">
                                <div class="list-orders-products-wrap">
+                                {% if order.products.all %}
+                                    <div class="list-orders-products-title">Изделия</div>
+                                {% endif %}
                                 {% for product in order.products.all %}
                                     {# Карточка изделия. #}
                                     {# data-product-id добавлен, чтобы работали: #}
@@ -643,8 +673,6 @@ orders/templates/orders/sections/_order_rows.html
                                         </div>
                                         {% include 'orders/sections/_files_product.html' %}
                                     </div>
-                                {% empty %}
-                                    <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
                                 {% endfor %}
                             </div>
                         </div>
@@ -654,7 +682,7 @@ orders/templates/orders/sections/_order_rows.html
                              (CSS .list-orders-tovary-wrap). См. ТЗ. -->
                         {% if order.tovary.all %}
                         <div class="list-orders-tovary-wrap">
-                            <div class="list-orders-tovary-title">Товары</div>
+                            <div class="list-orders-tovary-title{% if not order.products.all %} list-orders-tovary-title--no-line{% endif %}">Товары</div>
                             {% for tovar in order.tovary.all %}
                                 {# Одна строка товара. Поля quantity / price / discount — #}
                                 {# редактируются инлайн (двойной клик). Кнопка × удаляет. #}
@@ -936,19 +964,32 @@ orders/templates/orders/sections/_order_rows.html
                 <div class="list-orders-card-details">
                     <div class="list-orders-details-grid">
                         <!-- Комментарий + Доставка (в одну строку) -->
-                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery" style="grid-column: 1 / -1;">
+                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Левая половина: Комментарий -->
-                            <div class="list-orders-expanded-comment-wrap">
-                                <span class="list-orders-detail-label">Комментарий:</span>
-                                <span class="list-orders-detail-value editable-cell"
-                                      data-field="comment"
-                                      data-original-value="{{ order.comment|default:'' }}">
-                                    {{ order.comment|default:"—" }}
-                                </span>
+                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
+                                 в две строки и раскрытие «Подробно». -->
+                            <div class="list-orders-comment-block">
+                                <div class="list-orders-comment-title">Комментарий</div>
+                                <div class="list-orders-comment-box">
+                                    <span class="list-orders-comment-text editable-cell"
+                                          data-field="comment"
+                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
+                                </div>
+                                <div class="list-orders-comment-toggle-row">
+                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
+                                        <span class="list-orders-toggle-arrow">▼</span>
+                                        <span class="list-orders-toggle-label">Подробно</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Правая половина: Доставка -->
+                            <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
+                            <div class="list-orders-delivery-head">
+                                <button type="button" class="list-orders-delivery-toggle" title="Показать или скрыть блок доставки">
+                                    <span class="list-orders-toggle-arrow">▼</span>
+                                </button>
+                                <div class="list-orders-delivery-title{% if order.is_delivery %} list-orders-delivery-title--active{% endif %}">Доставка</div>
+                            </div>
                             <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
@@ -997,8 +1038,11 @@ orders/templates/orders/sections/_order_rows.html
                         </div>
 
                         <!-- БЛОК С ИЗДЕЛИЯМИ -->
-                        <div class="list-orders-detail-item" style="grid-column: 1 / -1; margin-top: 0.5rem;">
+                        <div class="list-orders-detail-item" style="grid-column: 1 / -1;">
                             <div class="list-orders-products-wrap">
+                                {% if order.products.all %}
+                                    <div class="list-orders-products-title">Изделия</div>
+                                {% endif %}
                                 {% for product in order.products.all %}
                                     {# Карточка изделия. #}
                                     {# data-product-id добавлен, чтобы работали: #}
@@ -1049,8 +1093,6 @@ orders/templates/orders/sections/_order_rows.html
                                         </div>
                                         {% include 'orders/sections/_files_product.html' %}
                                     </div>
-                                {% empty %}
-                                    <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
                                 {% endfor %}
                             </div>
                         </div>
@@ -1060,7 +1102,7 @@ orders/templates/orders/sections/_order_rows.html
                              (CSS .list-orders-tovary-wrap). См. ТЗ. -->
                         {% if order.tovary.all %}
                         <div class="list-orders-tovary-wrap">
-                            <div class="list-orders-tovary-title">Товары</div>
+                            <div class="list-orders-tovary-title{% if not order.products.all %} list-orders-tovary-title--no-line{% endif %}">Товары</div>
                             {% for tovar in order.tovary.all %}
                                 {# Одна строка товара. Поля quantity / price / discount — #}
                                 {# редактируются инлайн (двойной клик). Кнопка × удаляет. #}
@@ -1346,19 +1388,32 @@ orders/templates/orders/sections/_order_rows.html
                 <div class="list-orders-card-details">
                     <div class="list-orders-details-grid">
                         <!-- Комментарий + Доставка (в одну строку) -->
-                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery" style="grid-column: 1 / -1;">
+                        <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Левая половина: Комментарий -->
-                            <div class="list-orders-expanded-comment-wrap">
-                                <span class="list-orders-detail-label">Комментарий:</span>
-                                <span class="list-orders-detail-value editable-cell"
-                                      data-field="comment"
-                                      data-original-value="{{ order.comment|default:'' }}">
-                                    {{ order.comment|default:"—" }}
-                                </span>
+                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
+                                 в две строки и раскрытие «Подробно». -->
+                            <div class="list-orders-comment-block">
+                                <div class="list-orders-comment-title">Комментарий</div>
+                                <div class="list-orders-comment-box">
+                                    <span class="list-orders-comment-text editable-cell"
+                                          data-field="comment"
+                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
+                                </div>
+                                <div class="list-orders-comment-toggle-row">
+                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
+                                        <span class="list-orders-toggle-arrow">▼</span>
+                                        <span class="list-orders-toggle-label">Подробно</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Правая половина: Доставка -->
+                            <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
+                            <div class="list-orders-delivery-head">
+                                <button type="button" class="list-orders-delivery-toggle" title="Показать или скрыть блок доставки">
+                                    <span class="list-orders-toggle-arrow">▼</span>
+                                </button>
+                                <div class="list-orders-delivery-title{% if order.is_delivery %} list-orders-delivery-title--active{% endif %}">Доставка</div>
+                            </div>
                             <div class="list-orders-delivery-block list-orders-delivery-box">
                                 
                                 <!-- Поля слева (показываются, если есть доставка) -->
@@ -1407,8 +1462,11 @@ orders/templates/orders/sections/_order_rows.html
                         </div>
 
                         <!-- БЛОК С ИЗДЕЛИЯМИ -->
-                        <div class="list-orders-detail-item" style="grid-column: 1 / -1; margin-top: 0.5rem;">
+                        <div class="list-orders-detail-item" style="grid-column: 1 / -1;">
                             <div class="list-orders-products-wrap">
+                                {% if order.products.all %}
+                                    <div class="list-orders-products-title">Изделия</div>
+                                {% endif %}
                                 {% for product in order.products.all %}
                                     {# Карточка изделия. #}
                                     {# data-product-id добавлен, чтобы работали: #}
@@ -1459,8 +1517,6 @@ orders/templates/orders/sections/_order_rows.html
                                         </div>
                                         {% include 'orders/sections/_files_product.html' %}
                                     </div>
-                                {% empty %}
-                                    <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
                                 {% endfor %}
                             </div>
                         </div>
@@ -1470,7 +1526,7 @@ orders/templates/orders/sections/_order_rows.html
                              (CSS .list-orders-tovary-wrap). См. ТЗ. -->
                         {% if order.tovary.all %}
                         <div class="list-orders-tovary-wrap">
-                            <div class="list-orders-tovary-title">Товары</div>
+                            <div class="list-orders-tovary-title{% if not order.products.all %} list-orders-tovary-title--no-line{% endif %}">Товары</div>
                             {% for tovar in order.tovary.all %}
                                 {# Одна строка товара. Поля quantity / price / discount — #}
                                 {# редактируются инлайн (двойной клик). Кнопка × удаляет. #}

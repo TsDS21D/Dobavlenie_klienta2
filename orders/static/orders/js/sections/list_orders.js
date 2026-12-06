@@ -142,6 +142,8 @@ JavaScript секции «Список заказов» страницы /orders
         document.addEventListener('click',    handleAddFromProschetClick);
         document.addEventListener('click',    handleLoadMoreCompleted);
         document.addEventListener('click',    handleRowClick);
+        document.addEventListener('click',    handleCommentToggle);
+        document.addEventListener('click',    handleDeliverySectionToggle);
         document.addEventListener('change', handleStatusChange);
         document.addEventListener('dblclick', handlePaymentToggleDblClick);
         document.addEventListener('change', handlePaymentFieldChange);
@@ -163,6 +165,24 @@ JavaScript секции «Список заказов» страницы /orders
         });
         document.addEventListener('click', handleToggleAddProductSection);
         document.addEventListener('click', handleAddFromProschetClick);
+
+        // Комментарий: «Подробно» показываем только если текст не помещается
+        // в предпросмотр из двух строк.
+        initCommentPreviews();
+
+        // Комментарии в свёрнутых карточках измерить нельзя: как только
+        // карточка раскрывается/сворачивается, пересчитываем видимость.
+        if (tableBody) {
+            new MutationObserver(function (mutations) {
+                for (var i = 0; i < mutations.length; i++) {
+                    if (mutations[i].target.classList &&
+                        mutations[i].target.classList.contains('list-orders-card')) {
+                        requestAnimationFrame(initCommentPreviews);
+                        return;
+                    }
+                }
+            }).observe(tableBody, { attributes: true, attributeFilter: ['class'], subtree: true });
+        }
 
         // --- Форма создания ---
         createBtn     = document.getElementById('list-orders-create-btn');
@@ -562,6 +582,9 @@ JavaScript секции «Список заказов» страницы /orders
             }
             handleSearch();
             initClientSelects();
+
+            // После перерисовки заново решаем, нужен ли «Подробно» у комментариев.
+            initCommentPreviews();
 
             // Обновляем плашки «Доставка на сегодня». Любая перерисовка таблицы
             // (создание, удаление, смена статуса, WS-событие от другой сессии)
@@ -974,6 +997,9 @@ JavaScript секции «Список заказов» страницы /orders
                     });
                 }
                 showNotification('Сохранено', 'success');
+
+                // Текст мог стать короче/длиннее — пересчитываем видимость «Подробно».
+                initCommentPreviews();
             }
         })
         .catch(function (err) {
@@ -3829,6 +3855,60 @@ function handleStatusChange(event) {
             }
         }
     });
+
+    // ========================================================================
+    // 17.1. КОММЕНТАРИЙ: РАСКРЫТИЕ «ПОДРОБНО»
+    // ========================================================================
+
+    /**
+     * Клик по стрелке у заголовка «Доставка» — сворачивает/разворачивает
+     * карточку доставки. Класс is-delivery-collapsed прячет её (CSS).
+     */
+    function handleDeliverySectionToggle(event) {
+        const btn = event.target.closest('.list-orders-delivery-toggle');
+        if (!btn) return;
+
+        const wrapper = btn.closest('.list-orders-expanded-comment-delivery');
+        if (!wrapper) return;
+
+        wrapper.classList.toggle('is-delivery-collapsed');
+    }
+
+    /**
+     * Клик по кнопке «Подробно» у комментария — раскрывает/сворачивает
+     * карточку комментария. Класс is-open снимает ограничение в две строки.
+     */
+    function handleCommentToggle(event) {
+        const btn = event.target.closest('.list-orders-comment-toggle');
+        if (!btn) return;
+
+        const block = btn.closest('.list-orders-comment-block');
+        if (!block) return;
+
+        block.classList.toggle('is-open');
+    }
+
+    /**
+     * Скрывает «Подробно» у коротких комментариев: если текст целиком
+     * помещается в предпросмотр (две строки), раскрывать нечего.
+     * Вызывается при загрузке страницы и после каждой перерисовки таблицы.
+     */
+    function initCommentPreviews() {
+        document.querySelectorAll('.list-orders-comment-block').forEach(function(block) {
+            // Раскрытый блок не измеряем: у него ограничение уже снято.
+            if (block.classList.contains('is-open')) return;
+
+            // Карточка заказа свёрнута — блок не отрисован, измерить нельзя.
+            // Замер повторится, когда карточку раскроют (MutationObserver ниже).
+            if (!block.offsetParent) return;
+
+            const text = block.querySelector('.list-orders-comment-text');
+            if (!text) return;
+
+            const fitsPreview = text.scrollHeight <= text.clientHeight + 1;
+            block.classList.toggle('list-orders-comment-block--short', fitsPreview);
+        });
+    }
 
     // Функция для отрисовки схемы одного компонента на листе
     function drawOrderComponentViz(comp) {
