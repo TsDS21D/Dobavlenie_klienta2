@@ -160,6 +160,9 @@
                                                 {% if item.code %}
                                                     <span class="web-orders-item-code">{{ item.code }}</span>
                                                 {% endif %}
+                                                {% if item.properties %}
+                                                    <span class="web-orders-item-props">{{ item.properties|safe }}</span>
+                                                {% endif %}
                                             </span>
                                             <span class="web-orders-col-count">{{ item.count }}</span>
                                             <span class="web-orders-col-price">{{ item.price|floatformat:2 }} ₽</span>

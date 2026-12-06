@@ -1642,3 +1642,12 @@
     background: #ffffff;
     box-sizing: border-box;
 }
+
+/* Параметры товара под названием позиции заявки. */
+.web-orders-item-props {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--brand-muted);
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
