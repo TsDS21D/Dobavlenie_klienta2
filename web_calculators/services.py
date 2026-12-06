@@ -1069,130 +1069,22 @@ def _to_decimal(value, field_name):
 
 def build_webcalc_title(calculator, payload):
     """
-    Собирает подробное название изделия из параметров веб-калькулятора.
+    Короткое название изделия: «Визитки 90×50 мм».
 
-    Пример результата:
-        «Визитки, 85×55 мм, 5000 шт., цветная двусторонняя,
-         Офсетная бумага 350 г/кв.м, ламинация «Софт тач», двусторонняя,
-         скругление углов»
-
-    Аргументы:
-        calculator — экземпляр WebCalculator (даёт первую часть названия);
-        payload    — параметры расчёта (тираж, компоненты, размеры, бумага).
-
-    Возвращает:
-        str — название, обрезанное до 200 символов
-              (такая длина у поля Proschet.title и у товара в Moguta).
+    Все остальные параметры (тираж, бумага, печать, ламинация и т.д.)
+    передаются отдельными характеристиками товара.
     """
-    from sklad.models import Material   # локальный импорт: модуль тяжёлый
-    from .models import WebCalculatorComponentPaper, WebCalculatorComponentFilm
-
-    circulation = int(payload.get('circulation', 0) or 0)
     components_in = payload.get('components') or []
-    comps_by_id = {c.id: c for c in calculator.components.all()}
-
-    # Название строим по первому компоненту.
     first_data = components_in[0] if components_in else {}
-    first_comp = comps_by_id.get(first_data.get('component_id'))
 
     title_parts = [calculator.name]
 
-    if first_comp:
-        w = first_data.get('width_mm')
-        h = first_data.get('height_mm')
-        if w and h:
-            title_parts.append(f"{int(round(float(w)))}×{int(round(float(h)))} мм")
+    w = first_data.get('width_mm')
+    h = first_data.get('height_mm')
+    if w and h:
+        title_parts.append(f'{int(round(float(w)))}×{int(round(float(h)))} мм')
 
-    # Количество макетов — показываем, только если их больше одного.
-    layouts_qty = 1
-    if first_comp:
-        work_quantities = first_data.get('work_quantities') or {}
-        work_ids = first_data.get('work_ids') or []
-        for cw in first_comp.works.all().select_related('work'):
-            if not cw.show_quantity:
-                continue
-            is_on = (
-                cw.trigger == 'always'
-                or (cw.trigger == 'lamination' and first_data.get('lamination_enabled'))
-                or (cw.trigger == 'optional' and cw.work_id in work_ids)
-            )
-            if not is_on:
-                continue
-            qty = int(work_quantities.get(str(cw.work_id), 1) or 1)
-            if qty > layouts_qty:
-                layouts_qty = qty
-
-    circulation_text = f'{circulation} шт.'
-    if layouts_qty > 1:
-        circulation_text += f' (количество макетов: {layouts_qty})'
-    title_parts.append(circulation_text)
-
-    combo = first_data.get('print_combo')
-    if combo and combo in COMBO_TEXTS:
-        title_parts.append(f'{COMBO_TEXTS[combo]} печать')
-
-    # Бумага: клиентское название из настроек калькулятора.
-    if first_comp and first_data.get('paper_id'):
-        paper_name = ''
-        paper_link = WebCalculatorComponentPaper.objects.filter(
-            component=first_comp,
-            material_id=first_data['paper_id'],
-        ).first()
-        if paper_link and paper_link.customer_name:
-            paper_name = paper_link.customer_name
-        else:
-            try:
-                paper_name = Material.objects.get(id=first_data['paper_id']).name
-            except Material.DoesNotExist:
-                paper_name = ''
-        if paper_name:
-            title_parts.append(paper_name)
-
-    # Ламинация: клиентское название плёнки и сторона.
-    if first_comp and first_data.get('lamination_enabled') and first_comp.lamination_enabled:
-        film_name = ''
-        if first_data.get('film_id'):
-            film_link = WebCalculatorComponentFilm.objects.filter(
-                component=first_comp,
-                material_id=first_data['film_id'],
-            ).first()
-            if film_link and film_link.customer_name:
-                film_name = film_link.customer_name
-            else:
-                try:
-                    film_name = Material.objects.get(id=first_data['film_id']).name
-                except Material.DoesNotExist:
-                    film_name = ''
-
-        side = first_data.get('lamination_side')
-        if side not in ('single', 'duplex'):
-            side = first_comp.default_lamination_side or 'single'
-        side_text = 'двусторонняя' if side == 'duplex' else 'односторонняя'
-
-        if film_name:
-            title_parts.append(f'{side_text} ламинация «{film_name}»')
-        else:
-            title_parts.append(f'{side_text} ламинация')
-
-    # Скругление углов — если эта работа включена.
-    if first_comp:
-        work_ids = first_data.get('work_ids') or []
-        rounded = False
-        for cw in first_comp.works.all().select_related('work'):
-            if cw.work.name != 'Скругление углов':
-                continue
-            is_on = (
-                cw.trigger == 'always'
-                or (cw.trigger == 'lamination' and first_data.get('lamination_enabled'))
-                or (cw.trigger == 'optional' and cw.work_id in work_ids)
-            )
-            if is_on:
-                rounded = True
-                break
-        if rounded:
-            title_parts.append('скругление углов')
-
-    return ', '.join(title_parts)[:200]
+    return ' '.join(title_parts)[:200]
 
 
 def create_proschet_from_webcalc(calculator, data, user=None):
@@ -1578,73 +1470,29 @@ def push_proschet_price_to_moguta(proschet):
 
 def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=None):
     """
-    Собирает словарь товара для Moguta API на основе параметров,
-    выбранных в веб-калькуляторе.
+    Собирает словарь товара для Moguta API.
 
-    АРГУМЕНТЫ:
-        calculator — экземпляр WebCalculator.
-        payload    — dict параметров от клиента (как в calculate_price).
-        proschet   — экземпляр Proschet (уже сохранённый в БД). Его номер
-                     становится артикулом товара в Moguta, а его итоговая
-                     цена — ценой товара.
-        price      — итоговая цена товара (подогнанная: цена за штуку
-                     округлена вверх). Именно она попадает в Moguta.
-                     Если не передана — берётся proschet.total_price.
-        mass_g     — общая масса заказа в граммах (опционально).
-
-    ВОЗВРАЩАЕТ:
-        dict, готовый для передачи в MogutaClient.import_product().
-
-    ЧТО ИЗМЕНИЛОСЬ:
-        - code = proschet.number (например, "PR-42"). Больше не генерируется
-          на основе timestamp. Это нужно, чтобы при открытии корзины на
-          bukva-a.ru плагин мог найти товар по префиксу "PR-" и обновить
-          его актуальную цену через API beauty-print.ru.
-        - Цена товара берётся из proschet.total_price (актуальная цена
-          просчёта), а не из аргумента price.
+    Название — короткое: «Визитки 90×50 мм».
+    Параметры передаются отдельными характеристиками:
+    бумага, печать, тираж, ламинация, скругление углов,
+    количество макетов, масса.
     """
-    import time
     from django.conf import settings
     from sklad.models import Material
-    from decimal import Decimal
+    from decimal import Decimal, ROUND_HALF_UP
     from .models import WebCalculatorComponentPaper, WebCalculatorComponentFilm
 
     circulation = int(payload.get('circulation', 0))
     components_in = payload.get('components') or []
     comps_by_id = {c.id: c for c in calculator.components.all()}
 
-    # ---------------------------------------------------------------
-    # 1. Название товара — из общего генератора.
-    # Тот же текст получает и просчёт (см. create_proschet_from_webcalc),
-    # поэтому название в корзине и в списке просчётов совпадает.
-    # ---------------------------------------------------------------
     title = build_webcalc_title(calculator, payload)
 
-    # ---------------------------------------------------------------
-    # 2. Цена товара — берём из просчёта. Это гарантирует, что цена
-    # в корзине совпадает с ценой просчёта, и при последующем
-    # пересчёте через API не будет «скачков».
-    # ---------------------------------------------------------------
-    # ---------------------------------------------------------------
-    # BEAUTY-PRINT: цена товара = ПОДОГНАННАЯ цена из просчёта
-    # ---------------------------------------------------------------
-    # Передаваемый price — это уже подогнанная сумма: цена за штуку
-    # округлена ВВЕРХ, как на странице просчёта (4 174,50 вместо 4 169,52).
-    #
-    # Раньше здесь всегда брался proschet.total_price — сырая сумма
-    # без подгонки. Из-за этого товар в Moguta создавался с 4 169,52 ₽,
-    # и мини-корзина показывала эту сумму, пока плагин на сайте
-    # не обновит цену по API. Калькулятор и страница заказа при этом
-    # показывали 4 174,50 ₽ — расхождение прямо на глазах у клиента.
     if price is not None:
         actual_price = float(price)
     else:
-        # Запасной вариант: price не передан (старый вызов без суммы).
         actual_price = float(proschet.total_price)
 
-    # Подгонка — это нормально, но расхождение с сохранённой суммой
-    # полезно видеть в логе: если оно большое, значит справочники
-    # изменились между созданием просчёта и созданием товара.
     if price is not None:
         try:
             if abs(float(price) - float(proschet.total_price)) > 0.01:
@@ -1655,224 +1503,142 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
         except (ValueError, TypeError):
             pass
 
-    # ---------------------------------------------------------------
-    # 3. Собираем HTML-описание со всеми параметрами.
-    # ---------------------------------------------------------------
-    lines = [f'<h3>{title}</h3>', '<ul>']
+    def _paper_name(comp, paper_id):
+        link = WebCalculatorComponentPaper.objects.filter(
+            component=comp, material_id=paper_id,
+        ).first()
+        if link and link.customer_name:
+            return link.customer_name
+        try:
+            return Material.objects.get(id=paper_id).name
+        except Material.DoesNotExist:
+            return ''
+
+    def _film_name(comp, film_id):
+        link = WebCalculatorComponentFilm.objects.filter(
+            component=comp, material_id=film_id,
+        ).first()
+        if link and link.customer_name:
+            return link.customer_name
+        try:
+            return Material.objects.get(id=film_id).name
+        except Material.DoesNotExist:
+            return ''
+
+    def _mass_text(mass_grams):
+        if not mass_grams:
+            return ''
+        kg = (Decimal(str(mass_grams)) / Decimal('1000')).quantize(
+            Decimal('0.1'), rounding=ROUND_HALF_UP,
+        )
+        return str(kg).replace('.', ',') + ' кг'
+
+    properties_list = []
 
     for comp_in in components_in:
         comp = comps_by_id.get(comp_in.get('component_id'))
         if not comp:
             continue
+        prefix = f'{comp.name}: ' if len(components_in) > 1 else ''
 
-        w = comp_in.get('width_mm')
-        h = comp_in.get('height_mm')
-        combo = comp_in.get('print_combo', '')
-        combo_text = COMBO_TEXTS.get(combo, combo)
-
-        if len(components_in) > 1:
-            lines.append(f'<li><b>Компонент:</b> {comp.name}</li>')
-
-        if w and h:
-            lines.append(f'<li><b>Размер:</b> {w} × {h} мм</li>')
-        if combo_text:
-            lines.append(f'<li><b>Печать:</b> {combo_text}</li>')
-
+        paper_name = ''
         if comp_in.get('paper_id'):
-            paper_name = ''
-            paper_link = WebCalculatorComponentPaper.objects.filter(
-                component=comp,
-                material_id=comp_in['paper_id'],
-            ).first()
-            if paper_link and paper_link.customer_name:
-                paper_name = paper_link.customer_name
-            else:
-                try:
-                    paper_name = Material.objects.get(id=comp_in['paper_id']).name
-                except Material.DoesNotExist:
-                    paper_name = ''
-            if paper_name:
-                lines.append(f'<li><b>Бумага:</b> {paper_name}</li>')
+            paper_name = _paper_name(comp, comp_in['paper_id'])
+        if paper_name:
+            properties_list.append({
+                'name': f'{prefix}Бумага',
+                'type': 'string',
+                'value': paper_name,
+            })
 
-        if comp_in.get('lamination_enabled') and comp.lamination_enabled:
-            side = comp_in.get('lamination_side', 'single')
-            side_text = 'односторонняя' if side == 'single' else 'двусторонняя'
+        combo = comp_in.get('print_combo')
+        if combo and combo in COMBO_TEXTS:
+            properties_list.append({
+                'name': f'{prefix}Печать',
+                'type': 'string',
+                'value': COMBO_TEXTS[combo],
+            })
+
+        properties_list.append({
+            'name': f'{prefix}Тираж',
+            'type': 'string',
+            'value': f'{circulation} шт.',
+        })
+
+        lamination_on = bool(comp_in.get('lamination_enabled')) and comp.lamination_enabled
+        if lamination_on:
+            side = comp_in.get('lamination_side')
+            if side not in ('single', 'duplex'):
+                side = comp.default_lamination_side or 'single'
+            side_text = 'Двусторонняя' if side == 'duplex' else 'Односторонняя'
             film_name = ''
             if comp_in.get('film_id'):
-                film_link = WebCalculatorComponentFilm.objects.filter(
-                    component=comp,
-                    material_id=comp_in['film_id'],
-                ).first()
-                if film_link and film_link.customer_name:
-                    film_name = film_link.customer_name
-                else:
-                    try:
-                        film_name = Material.objects.get(id=comp_in['film_id']).name
-                    except Material.DoesNotExist:
-                        film_name = ''
-            laminator_name = comp.laminator.name if comp.laminator else '—'
-            lines.append(
-                f'<li><b>Ламинация:</b> {laminator_name}, {film_name}, {side_text}</li>'
-            )
+                film_name = _film_name(comp, comp_in['film_id'])
+            value = f'{side_text} «{film_name}»' if film_name else side_text
+            properties_list.append({
+                'name': f'{prefix}Ламинация',
+                'type': 'string',
+                'value': value,
+            })
 
         work_ids = comp_in.get('work_ids') or []
         work_quantities = comp_in.get('work_quantities') or {}
+
+        rounded = False
+        layouts_qty = 1
+
         for cw in comp.works.all().select_related('work'):
-            work = cw.work
             is_on = (
                 cw.trigger == 'always'
-                or (cw.trigger == 'lamination' and comp_in.get('lamination_enabled'))
-                or (cw.trigger == 'optional' and work.id in work_ids)
+                or (cw.trigger == 'lamination' and lamination_on)
+                or (cw.trigger == 'optional' and cw.work_id in work_ids)
             )
             if not is_on:
                 continue
-            qty = int(work_quantities.get(str(work.id), 1))
-            lines.append(f'<li><b>Работа:</b> {work.name} × {qty}</li>')
+            if cw.work.name == 'Скругление углов':
+                rounded = True
+            if cw.show_quantity:
+                qty = int(work_quantities.get(str(cw.work_id), 1) or 1)
+                if qty > layouts_qty:
+                    layouts_qty = qty
 
+        if rounded:
+            properties_list.append({
+                'name': f'{prefix}Скругление углов',
+                'type': 'string',
+                'value': 'да',
+            })
+
+        if layouts_qty > 1:
+            properties_list.append({
+                'name': f'{prefix}Количество макетов',
+                'type': 'string',
+                'value': str(layouts_qty),
+            })
+
+    mass_text = _mass_text(mass_g)
+    if mass_text:
+        properties_list.append({
+            'name': 'Масса',
+            'type': 'string',
+            'value': mass_text,
+        })
+
+    lines = [f'<h3>{title}</h3>', '<ul>']
+    for prop in properties_list:
+        lines.append(f"<li><b>{prop['name']}:</b> {prop['value']}</li>")
     lines.append('</ul>')
     lines.append(f'<p><b>Номер просчёта:</b> {proschet.number}</p>')
     lines.append(f'<p><b>Итоговая цена:</b> {actual_price:.2f} ₽</p>')
     description = '\n'.join(lines)
 
-    # ---------------------------------------------------------------
-    # 4. Короткое описание и артикул.
-    # ---------------------------------------------------------------
     short_description = f'{title}. Цена: {actual_price:.2f} ₽'
-    # code = "PR-42" — номер просчёта в БД beauty-print.ru.
     code = proschet.number
 
-    # ---------------------------------------------------------------
-    # 5. Вес — переводим граммы в килограммы.
-    # ---------------------------------------------------------------
     weight_kg = 0.0
     if mass_g:
         weight_kg = round(float(mass_g) / 1000.0, 3)
 
-    # ---------------------------------------------------------------
-    # 6. Характеристики товара для отображения под названием в корзине.
-    # ---------------------------------------------------------------
-    properties_list = []
-
-    def _pname(comp_name):
-        return f'{comp_name}: ' if len(components_in) > 1 else ''
-
-    for comp_in in components_in:
-        comp = comps_by_id.get(comp_in.get('component_id'))
-        if not comp:
-            continue
-        prefix = _pname(comp.name)
-
-        w = comp_in.get('width_mm')
-        h = comp_in.get('height_mm')
-        if w and h:
-            properties_list.append({
-                'name':  f'{prefix}Размер',
-                'type':  'string',
-                'value': f'{int(round(float(w)))} × {int(round(float(h)))} мм',
-            })
-
-        properties_list.append({
-            'name':  f'{prefix}Тираж',
-            'type':  'string',
-            'value': f'{circulation} шт.',
-        })
-
-        combo = comp_in.get('print_combo')
-        if combo and combo in COMBO_TEXTS:
-            properties_list.append({
-                'name':  f'{prefix}Печать',
-                'type':  'string',
-                'value': COMBO_TEXTS[combo].capitalize(),
-            })
-
-        if comp_in.get('paper_id'):
-            paper_name = ''
-            paper_link = WebCalculatorComponentPaper.objects.filter(
-                component=comp,
-                material_id=comp_in['paper_id'],
-            ).first()
-            if paper_link and paper_link.customer_name:
-                paper_name = paper_link.customer_name
-            else:
-                try:
-                    paper_name = Material.objects.get(id=comp_in['paper_id']).name
-                except Material.DoesNotExist:
-                    paper_name = ''
-            if paper_name:
-                properties_list.append({
-                    'name':  f'{prefix}Бумага',
-                    'type':  'string',
-                    'value': paper_name,
-                })
-
-        if comp_in.get('lamination_enabled') and comp.lamination_enabled:
-            side = comp_in.get('lamination_side', 'single')
-            side_text = 'односторонняя' if side == 'single' else 'двусторонняя'
-            film_name = ''
-            if comp_in.get('film_id'):
-                film_link = WebCalculatorComponentFilm.objects.filter(
-                    component=comp,
-                    material_id=comp_in['film_id'],
-                ).first()
-                if film_link and film_link.customer_name:
-                    film_name = film_link.customer_name
-                else:
-                    try:
-                        film_name = Material.objects.get(id=comp_in['film_id']).name
-                    except Material.DoesNotExist:
-                        film_name = ''
-            laminator_name = comp.laminator.name if comp.laminator else ''
-            parts = [p for p in [film_name, laminator_name, side_text] if p]
-            properties_list.append({
-                'name':  f'{prefix}Ламинация',
-                'type':  'string',
-                'value': ', '.join(parts),
-            })
-
-        work_ids = comp_in.get('work_ids') or []
-        work_quantities = comp_in.get('work_quantities') or {}
-        for cw in comp.works.all().select_related('work'):
-            work = cw.work
-            is_on = (
-                cw.trigger == 'always'
-                or (cw.trigger == 'lamination' and comp_in.get('lamination_enabled'))
-                or (cw.trigger == 'optional' and work.id in work_ids)
-            )
-            if not is_on:
-                continue
-
-            if work.name == 'Скругление углов':
-                properties_list.append({
-                    'name':  f'{prefix}Скругление углов',
-                    'type':  'string',
-                    'value': 'да',
-                })
-
-            if cw.show_quantity:
-                qty = int(work_quantities.get(str(work.id), 1))
-                properties_list.append({
-                    'name':  f'{prefix}Количество макетов',
-                    'type':  'string',
-                    'value': f'{qty} шт.',
-                })
-
-    if mass_g:
-        properties_list.append({
-            'name':  'Вес',
-            'type':  'string',
-            'value': f'{int(round(float(mass_g)))} г',
-        })
-
-    # Добавляем номер просчёта в характеристики — полезно в админке Moguta.
-    properties_list.append({
-        'name':  'Номер просчёта',
-        'type':  'string',
-        'value': proschet.number,
-    })
-
-    # ---------------------------------------------------------------
-    # 7. Итоговый словарь для Moguta API.
-    # ---------------------------------------------------------------
     return {
         'title':             title[:200],
         'code':              code,
