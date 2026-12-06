@@ -1019,6 +1019,7 @@ select.list-orders-search {
 /* Верхняя строка карточки изделия (по ней происходит клик) */
 .list-orders-product-header-row {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
     width: 100%;
@@ -3339,4 +3340,15 @@ select.list-orders-payment-select {
 
 .list-orders-tovar-delete-btn {
     justify-self: center;
+}
+
+/* Параметры изделия под названием в карточке списка заказов. */
+.list-orders-product-props {
+    display: block;
+    flex: 0 0 100%;
+    order: 10;
+    margin-top: 0.2rem;
+    color: #8a9a95;
+    font-size: 0.72rem;
+    line-height: 1.4;
 }
