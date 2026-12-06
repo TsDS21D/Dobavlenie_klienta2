@@ -1570,7 +1570,7 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
             side = comp_in.get('lamination_side')
             if side not in ('single', 'duplex'):
                 side = comp.default_lamination_side or 'single'
-            side_text = 'Двусторонняя' if side == 'duplex' else 'Односторонняя'
+            side_text = 'двусторонняя' if side == 'duplex' else 'односторонняя'
             film_name = ''
             if comp_in.get('film_id'):
                 film_name = _film_name(comp, comp_in['film_id'])
