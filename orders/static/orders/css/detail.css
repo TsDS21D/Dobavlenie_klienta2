@@ -1607,3 +1607,12 @@ select.list-orders-payment-select {
 .list-orders-tovar-delete-btn {
     justify-self: center;
 }
+
+/* Параметры изделия под названием в карточке заказа. */
+.list-orders-product-props {
+    display: block;
+    margin-top: 0.35rem;
+    color: #8a9a95;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}

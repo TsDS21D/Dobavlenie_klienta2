@@ -166,6 +166,9 @@
                                             <div class="list-orders-product-header-row">
                                                 <span class="list-orders-product-number">{{ forloop.counter }}.</span>
                                                 <span class="list-orders-product-title">{{ product.title }}</span>
+{% if product.properties %}
+    <span class="list-orders-product-props">{{ product.properties|safe }}</span>
+{% endif %}
                                                 <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ product.unit_price|floatformat:2 }} ₽</span>
                                                 <span class="list-orders-product-circulation">{{ product.circulation }} шт.</span>
                                                 {% if product.frozen_discount is not None %}
