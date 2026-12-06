@@ -7,6 +7,7 @@ directories/templates/directories/index.html
 
 <!-- Наследуем базовый шаблон directories/base.html -->
 {% extends "directories/base.html" %}
+{% load static %}
 
 <!-- Блок заголовка страницы -->
 {% block directories_title %}Справочники - Типография Буква А{% endblock %}
@@ -16,7 +17,7 @@ directories/templates/directories/index.html
     <!-- Заголовок страницы с логотипом компании -->
     <h1>
         <!-- Логотип типографии "Буква А" -->
-        <img src="https://www.bukva-a.ru/uploads/logo/logo300.png" 
+        <img src="{% static 'orders/img/logo300.png' %}" 
             alt="Типография &quot;Буква А&quot;" 
             title="Типография &quot;Буква А&quot;"
             width="150">
