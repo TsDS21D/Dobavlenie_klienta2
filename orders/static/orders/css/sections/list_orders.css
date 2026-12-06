@@ -1023,7 +1023,7 @@ select.list-orders-search {
     justify-content: space-between;
     align-items: baseline;
     width: 100%;
-    cursor: pointer; /* Курсор-указатель */
+    cursor: default; /* Шапка не раскрывает карточку: раскрытие — в аккордеонах «Кратко» / «Подробно» */
 }
 
 /* Скрытый блок с деталями (компонентами) */
@@ -3351,4 +3351,79 @@ select.list-orders-payment-select {
     color: #8a9a95;
     font-size: 0.72rem;
     line-height: 1.4;
+}
+
+/* ========================================================================
+   АККОРДЕОНЫ КАРТОЧКИ ИЗДЕЛИЯ: «КРАТКО» И «ПОДРОБНО»
+   ========================================================================
+   Свёрнутая карточка изделия показывает только первую строку.
+   Параметры («Кратко») и технический блок («Подробно») раскрываются
+   кнопками-тумблерами. Внешне тумблеры повторяют аккордеоны
+   «Добавить изделие» / «Добавить товар»: пунктирная линия сверху,
+   серая надпись со стрелочкой. Одновременно открыт только один блок
+   в пределах карточки изделия (правило в list_orders.js). */
+
+.list-orders-product-accordion {
+    margin-top: 0.5rem;
+    border-top: 1px dashed #d0d0d0;
+    padding-top: 0.25rem;
+}
+
+/* Кнопка-стрелочка — в тон «Добавить изделие». */
+.list-orders-product-accordion-toggle {
+    background: transparent;
+    border: none;
+    padding: 0.1rem 0.4rem;
+    color: #b0b0b0;
+    font-size: 0.75rem;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.list-orders-product-accordion-toggle:hover {
+    color: #0B8661;
+    background: #eaf6ef;
+}
+
+/* Поворот стрелочки, когда блок открыт. */
+.list-orders-product-accordion.is-open .list-orders-toggle-arrow {
+    transform: rotate(180deg);
+}
+
+/* Скрытый контент. */
+.list-orders-product-accordion-content {
+    display: none;
+}
+
+.list-orders-product-accordion.is-open .list-orders-product-accordion-content {
+    display: block;
+    margin-top: 0.4rem;
+}
+
+/* Карточка параметров в раскрытом «Кратко» — в тон карточкам компонентов. */
+.list-orders-product-accordion-card {
+    background: #f5fcf8;
+    border: 1px solid #d6ecdf;
+    border-radius: 10px;
+    padding: 0.5rem 0.8rem;
+    transition: border-color 0.12s ease;
+}
+
+.list-orders-product-accordion-card:hover {
+    border-color: #b9d9c7;
+}
+
+/* Внутри карточки параметров верхний отступ не нужен. */
+.list-orders-product-accordion .list-orders-product-props {
+    margin-top: 0;
+}
+
+/* Технический блок внутри «Подробно»: пунктирную линию уже даёт
+   сам аккордеон, поэтому своя рамка и отступы не нужны. */
+.list-orders-product-accordion-content .list-orders-product-expanded {
+    display: block;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
 }

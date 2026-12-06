@@ -195,13 +195,10 @@ orders/templates/orders/sections/_order_rows.html
                                     {#   • модалка клонирования — по нему находим текущий заказ; #}
                                     {#   • кнопка «Редактировать» — по нему формируется запрос на разморозку. #}
                                     <div class="list-orders-product-item" data-product-id="{{ product.id }}">
-                                        <!-- ВЕРХНЯЯ СТРОКА (клик по ней раскрывает) -->
+                                        <!-- ВЕРХНЯЯ СТРОКА (только данные; раскрытие — в аккордеонах «Кратко»/«Подробно») -->
                                         <div class="list-orders-product-header-row">
                                             <span class="list-orders-product-number">{{ forloop.counter }}.</span>
                                             <span class="list-orders-product-title">{{ product.title }}</span>
-{% if product.properties %}
-    <span class="list-orders-product-props">{{ product.properties|safe }}</span>
-{% endif %}
                                             <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ product.unit_price|floatformat:2 }} ₽</span>
                                             <span class="list-orders-product-circulation">{{ product.circulation }} шт.</span>
                                             {% if product.frozen_discount is not None %}
@@ -215,9 +212,31 @@ orders/templates/orders/sections/_order_rows.html
                                             <button type="button" class="list-orders-product-edit-btn" data-product-id="{{ product.id }}" title="Редактировать изделие">✎</button>
                                             <button type="button" class="list-orders-product-delete-btn" data-product-id="{{ product.id }}" title="Удалить изделие">×</button>
                                         </div>
+                                        {# Аккордеон «Кратко»: параметры изделия (те же, что раньше стояли под названием). #}
+                                        {% if product.properties %}
+                                            <div class="list-orders-product-accordion list-orders-product-accordion--brief">
+                                                <button type="button" class="list-orders-product-accordion-toggle" title="Кратко">
+                                                    <span class="list-orders-toggle-arrow">▼</span>
+                                                    <span class="list-orders-toggle-label">Кратко</span>
+                                                </button>
+                                                <div class="list-orders-product-accordion-content">
+                                                    <div class="list-orders-product-accordion-card">
+                                                        <span class="list-orders-product-props">{{ product.properties|safe }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                        {# Аккордеон «Подробно»: технический блок компонентов. Внутрь JS вставляет содержимое. #}
+                                        <div class="list-orders-product-accordion list-orders-product-accordion--details">
+                                            <button type="button" class="list-orders-product-accordion-toggle" title="Подробно">
+                                                <span class="list-orders-toggle-arrow">▼</span>
+                                                <span class="list-orders-toggle-label">Подробно</span>
+                                            </button>
+                                            <div class="list-orders-product-accordion-content">
+                                                <div class="list-orders-product-expanded"></div>
+                                            </div>
+                                        </div>
                                         {% include 'orders/sections/_files_product.html' %}
-                                        <!-- СКРЫТЫЙ БЛОК С ДЕТАЛЯМИ (сюда JS вставит компоненты) -->
-                                        <div class="list-orders-product-expanded" style="display: none;"></div>
                                     </div>
                                     {% empty %}
                                         <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
@@ -581,13 +600,10 @@ orders/templates/orders/sections/_order_rows.html
                                     {#   • модалка клонирования — по нему находим текущий заказ; #}
                                     {#   • кнопка «Редактировать» — по нему формируется запрос на разморозку. #}
                                     <div class="list-orders-product-item" data-product-id="{{ product.id }}">
-                                        <!-- ВЕРХНЯЯ СТРОКА (клик по ней раскрывает) -->
+                                        <!-- ВЕРХНЯЯ СТРОКА (только данные; раскрытие — в аккордеонах «Кратко»/«Подробно») -->
                                         <div class="list-orders-product-header-row">
                                             <span class="list-orders-product-number">{{ forloop.counter }}.</span>
                                             <span class="list-orders-product-title">{{ product.title }}</span>
-{% if product.properties %}
-    <span class="list-orders-product-props">{{ product.properties|safe }}</span>
-{% endif %}
                                             <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ product.unit_price|floatformat:2 }} ₽</span>
                                             <span class="list-orders-product-circulation">{{ product.circulation }} шт.</span>
                                             {% if product.frozen_discount is not None %}
@@ -601,9 +617,31 @@ orders/templates/orders/sections/_order_rows.html
                                             <button type="button" class="list-orders-product-edit-btn" data-product-id="{{ product.id }}" title="Редактировать изделие">✎</button>
                                             <button type="button" class="list-orders-product-delete-btn" data-product-id="{{ product.id }}" title="Удалить изделие">×</button>
                                         </div>
+                                        {# Аккордеон «Кратко»: параметры изделия (те же, что раньше стояли под названием). #}
+                                        {% if product.properties %}
+                                            <div class="list-orders-product-accordion list-orders-product-accordion--brief">
+                                                <button type="button" class="list-orders-product-accordion-toggle" title="Кратко">
+                                                    <span class="list-orders-toggle-arrow">▼</span>
+                                                    <span class="list-orders-toggle-label">Кратко</span>
+                                                </button>
+                                                <div class="list-orders-product-accordion-content">
+                                                    <div class="list-orders-product-accordion-card">
+                                                        <span class="list-orders-product-props">{{ product.properties|safe }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                        {# Аккордеон «Подробно»: технический блок компонентов. Внутрь JS вставляет содержимое. #}
+                                        <div class="list-orders-product-accordion list-orders-product-accordion--details">
+                                            <button type="button" class="list-orders-product-accordion-toggle" title="Подробно">
+                                                <span class="list-orders-toggle-arrow">▼</span>
+                                                <span class="list-orders-toggle-label">Подробно</span>
+                                            </button>
+                                            <div class="list-orders-product-accordion-content">
+                                                <div class="list-orders-product-expanded"></div>
+                                            </div>
+                                        </div>
                                         {% include 'orders/sections/_files_product.html' %}
-                                        <!-- СКРЫТЫЙ БЛОК С ДЕТАЛЯМИ (сюда JS вставит компоненты) -->
-                                        <div class="list-orders-product-expanded" style="display: none;"></div>
                                     </div>
                                 {% empty %}
                                     <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
@@ -968,13 +1006,10 @@ orders/templates/orders/sections/_order_rows.html
                                     {#   • модалка клонирования — по нему находим текущий заказ; #}
                                     {#   • кнопка «Редактировать» — по нему формируется запрос на разморозку. #}
                                     <div class="list-orders-product-item" data-product-id="{{ product.id }}">
-                                        <!-- ВЕРХНЯЯ СТРОКА (клик по ней раскрывает) -->
+                                        <!-- ВЕРХНЯЯ СТРОКА (только данные; раскрытие — в аккордеонах «Кратко»/«Подробно») -->
                                         <div class="list-orders-product-header-row">
                                             <span class="list-orders-product-number">{{ forloop.counter }}.</span>
                                             <span class="list-orders-product-title">{{ product.title }}</span>
-{% if product.properties %}
-    <span class="list-orders-product-props">{{ product.properties|safe }}</span>
-{% endif %}
                                             <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ product.unit_price|floatformat:2 }} ₽</span>
                                             <span class="list-orders-product-circulation">{{ product.circulation }} шт.</span>
                                             {% if product.frozen_discount is not None %}
@@ -988,9 +1023,31 @@ orders/templates/orders/sections/_order_rows.html
                                             <button type="button" class="list-orders-product-edit-btn" data-product-id="{{ product.id }}" title="Редактировать изделие">✎</button>
                                             <button type="button" class="list-orders-product-delete-btn" data-product-id="{{ product.id }}" title="Удалить изделие">×</button>
                                         </div>
+                                        {# Аккордеон «Кратко»: параметры изделия (те же, что раньше стояли под названием). #}
+                                        {% if product.properties %}
+                                            <div class="list-orders-product-accordion list-orders-product-accordion--brief">
+                                                <button type="button" class="list-orders-product-accordion-toggle" title="Кратко">
+                                                    <span class="list-orders-toggle-arrow">▼</span>
+                                                    <span class="list-orders-toggle-label">Кратко</span>
+                                                </button>
+                                                <div class="list-orders-product-accordion-content">
+                                                    <div class="list-orders-product-accordion-card">
+                                                        <span class="list-orders-product-props">{{ product.properties|safe }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                        {# Аккордеон «Подробно»: технический блок компонентов. Внутрь JS вставляет содержимое. #}
+                                        <div class="list-orders-product-accordion list-orders-product-accordion--details">
+                                            <button type="button" class="list-orders-product-accordion-toggle" title="Подробно">
+                                                <span class="list-orders-toggle-arrow">▼</span>
+                                                <span class="list-orders-toggle-label">Подробно</span>
+                                            </button>
+                                            <div class="list-orders-product-accordion-content">
+                                                <div class="list-orders-product-expanded"></div>
+                                            </div>
+                                        </div>
                                         {% include 'orders/sections/_files_product.html' %}
-                                        <!-- СКРЫТЫЙ БЛОК С ДЕТАЛЯМИ (сюда JS вставит компоненты) -->
-                                        <div class="list-orders-product-expanded" style="display: none;"></div>
                                     </div>
                                 {% empty %}
                                     <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>
@@ -1359,13 +1416,10 @@ orders/templates/orders/sections/_order_rows.html
                                     {#   • модалка клонирования — по нему находим текущий заказ; #}
                                     {#   • кнопка «Редактировать» — по нему формируется запрос на разморозку. #}
                                     <div class="list-orders-product-item" data-product-id="{{ product.id }}">
-                                        <!-- ВЕРХНЯЯ СТРОКА (клик по ней раскрывает) -->
+                                        <!-- ВЕРХНЯЯ СТРОКА (только данные; раскрытие — в аккордеонах «Кратко»/«Подробно») -->
                                         <div class="list-orders-product-header-row">
                                             <span class="list-orders-product-number">{{ forloop.counter }}.</span>
                                             <span class="list-orders-product-title">{{ product.title }}</span>
-{% if product.properties %}
-    <span class="list-orders-product-props">{{ product.properties|safe }}</span>
-{% endif %}
                                             <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ product.unit_price|floatformat:2 }} ₽</span>
                                             <span class="list-orders-product-circulation">{{ product.circulation }} шт.</span>
                                             {% if product.frozen_discount is not None %}
@@ -1379,9 +1433,31 @@ orders/templates/orders/sections/_order_rows.html
                                             <button type="button" class="list-orders-product-edit-btn" data-product-id="{{ product.id }}" title="Редактировать изделие">✎</button>
                                             <button type="button" class="list-orders-product-delete-btn" data-product-id="{{ product.id }}" title="Удалить изделие">×</button>
                                         </div>
+                                        {# Аккордеон «Кратко»: параметры изделия (те же, что раньше стояли под названием). #}
+                                        {% if product.properties %}
+                                            <div class="list-orders-product-accordion list-orders-product-accordion--brief">
+                                                <button type="button" class="list-orders-product-accordion-toggle" title="Кратко">
+                                                    <span class="list-orders-toggle-arrow">▼</span>
+                                                    <span class="list-orders-toggle-label">Кратко</span>
+                                                </button>
+                                                <div class="list-orders-product-accordion-content">
+                                                    <div class="list-orders-product-accordion-card">
+                                                        <span class="list-orders-product-props">{{ product.properties|safe }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                        {# Аккордеон «Подробно»: технический блок компонентов. Внутрь JS вставляет содержимое. #}
+                                        <div class="list-orders-product-accordion list-orders-product-accordion--details">
+                                            <button type="button" class="list-orders-product-accordion-toggle" title="Подробно">
+                                                <span class="list-orders-toggle-arrow">▼</span>
+                                                <span class="list-orders-toggle-label">Подробно</span>
+                                            </button>
+                                            <div class="list-orders-product-accordion-content">
+                                                <div class="list-orders-product-expanded"></div>
+                                            </div>
+                                        </div>
                                         {% include 'orders/sections/_files_product.html' %}
-                                        <!-- СКРЫТЫЙ БЛОК С ДЕТАЛЯМИ (сюда JS вставит компоненты) -->
-                                        <div class="list-orders-product-expanded" style="display: none;"></div>
                                     </div>
                                 {% empty %}
                                     <span class="list-orders-detail-value" style="color: #999; font-weight: normal; font-style: italic;">В заказе нет изделий</span>

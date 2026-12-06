@@ -3588,31 +3588,32 @@ function handleStatusChange(event) {
     // 17. РАСКРЫТИЕ КАРТОЧЕК ИЗДЕЛИЙ
     // ========================================================================
 
-    // Обработчик клика по карточке изделия (делегирование)
+    // Обработчик клика по тумблерам «Кратко» / «Подробно» (делегирование).
+    // Шапка изделия больше не раскрывает карточку — только эти два блока.
     document.addEventListener('click', function(e) {
-        // Игнорируем клики по кнопкам ред./удал.
-        if (e.target.closest('.list-orders-product-edit-btn') || e.target.closest('.list-orders-product-delete-btn')) {
-            return;
-        }
+        const toggle = e.target.closest('.list-orders-product-accordion-toggle');
+        if (!toggle) return;
 
-        // Ищем карточку
-        const productItem = e.target.closest('.list-orders-product-item');
-        if (!productItem) return;
+        const section = toggle.closest('.list-orders-product-accordion');
+        const productItem = toggle.closest('.list-orders-product-item');
+        if (!section || !productItem) return;
 
-        const headerRow = productItem.querySelector('.list-orders-product-header-row');
-        // Если клик был не по шапке и не по пустому месту карточки, а по раскрытому блоку — игнорируем
-        if (!headerRow.contains(e.target)) return;
+        const willOpen = !section.classList.contains('is-open');
 
-        // Переключаем состояние
-        const expandedBlock = productItem.querySelector('.list-orders-product-expanded');
-        if (!expandedBlock) return;
+        // Аккордеон: одновременно открыт только один блок в карточке изделия.
+        productItem.querySelectorAll('.list-orders-product-accordion.is-open').forEach(function(other) {
+            if (other !== section) other.classList.remove('is-open');
+        });
 
-        const isHidden = expandedBlock.style.display === 'none' || expandedBlock.style.display === '';
-        
-        if (isHidden) {
-            // Открываем
-            expandedBlock.style.display = 'block';
-            
+        section.classList.toggle('is-open', willOpen);
+
+        if (willOpen) {
+            // «Кратко» — статичный текст, грузить нечего.
+            if (!section.classList.contains('list-orders-product-accordion--details')) return;
+
+            const expandedBlock = productItem.querySelector('.list-orders-product-expanded');
+            if (!expandedBlock) return;
+
             // Если данные еще не загружены — загружаем
             if (!expandedBlock.dataset.loaded) {
                 const productId = productItem.dataset.productId;
@@ -3826,9 +3827,6 @@ function handleStatusChange(event) {
                     expandedBlock.innerHTML = '<div style="color:red; font-size:0.8rem;">Ошибка сети</div>';
                 });
             }
-        } else {
-            // Закрываем
-            expandedBlock.style.display = 'none';
         }
     });
 
