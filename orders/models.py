@@ -756,6 +756,12 @@ class Product(models.Model):
         blank=True,
         help_text='Замороженный список стопок по компонентам на момент создания'
     )
+    properties = models.TextField(
+        verbose_name='Параметры',
+        blank=True,
+        default='',
+        help_text='Характеристики изделия из заявки сайта',
+    )
 
     # Метка создания изделия.
     created_at = models.DateTimeField(

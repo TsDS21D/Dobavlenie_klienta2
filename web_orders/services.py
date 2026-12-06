@@ -572,6 +572,9 @@ def convert_web_order_to_order(web_order, created_by=None):
             if site_total and product.total_price != site_total:
                 product.total_price = site_total
                 product.save(update_fields=['total_price'])
+            if item.properties:
+                product.properties = item.properties
+                product.save(update_fields=['properties'])
 
             # ============================================================
             # BEAUTY-PRINT: файлы макетов «переезжают» к изделию
