@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.conf import settings
 from django.shortcuts import render, get_object_or_404
@@ -346,16 +347,45 @@ def api_receive_order(request):
         }, status=400)
     
     # --- Проверяем, нет ли уже такой заявки (защита от дублей) ---
-    existing_order = WebOrder.objects.filter(
-        moguta_order_id=moguta_order_id,
-        is_deleted=False
-    ).first()
-    
-    if existing_order:
-        return JsonResponse({
-            'success': False,
-            'error': f'Заявка с moguta_order_id={moguta_order_id} уже существует'
-        }, status=409)  # 409 Conflict
+    # Основной ключ — номер заказа: он выдаётся ИС и не повторяется.
+    # moguta_order_id — внутренний id базы сайта; после восстановления
+    # базы он может совпасть с id другого, уже удалённого заказа,
+    # поэтому как единственный ключ он ненадёжен.
+    if moguta_order_number:
+        existing_order = WebOrder.objects.filter(
+            moguta_order_number=moguta_order_number,
+            is_deleted=False
+        ).first()
+
+        if existing_order:
+            return JsonResponse({
+                'success': False,
+                'error': f'Заявка с номером {moguta_order_number} уже существует'
+            }, status=409)  # 409 Conflict
+
+        # Освобождаем id для новой заявки. Активная заявка с тем же
+        # moguta_order_id, но другим номером — это заявка от прошлой
+        # «жизни» базы сайта. Отвязываем у неё id (саму заявку и её
+        # историю не трогаем), иначе уникальный индекс не даст создать новую.
+        WebOrder.objects.filter(
+            moguta_order_id=moguta_order_id,
+            is_deleted=False
+        ).exclude(
+            moguta_order_number=moguta_order_number
+        ).update(moguta_order_id=None)
+
+    else:
+        # Старый формат запроса без номера — ведём себя как раньше.
+        existing_order = WebOrder.objects.filter(
+            moguta_order_id=moguta_order_id,
+            is_deleted=False
+        ).first()
+
+        if existing_order:
+            return JsonResponse({
+                'success': False,
+                'error': f'Заявка с moguta_order_id={moguta_order_id} уже существует'
+            }, status=409)  # 409 Conflict
     
     # --- Парсим дату создания ---
     add_date = None
@@ -1097,17 +1127,29 @@ def api_site_cancel_order(request):
         }, status=400)
 
     moguta_order_id = data.get('moguta_order_id')
+    order_number = str(data.get('order_number') or '').strip()
 
-    if not moguta_order_id:
+    if not moguta_order_id and not order_number:
         return JsonResponse({
             'success': False,
-            'error': 'Не указан moguta_order_id',
+            'error': 'Не указан moguta_order_id или order_number',
         }, status=400)
 
-    web_order = WebOrder.objects.filter(
-        moguta_order_id=moguta_order_id,
-        is_deleted=False,
-    ).order_by('-id').first()
+    # Сначала по номеру: он выдаётся ИС, не повторяется и переживает
+    # откаты базы сайта. По moguta_order_id — только как запасной вариант.
+    web_order = None
+
+    if order_number:
+        web_order = WebOrder.objects.filter(
+            moguta_order_number=order_number,
+            is_deleted=False,
+        ).order_by('-id').first()
+
+    if web_order is None and moguta_order_id:
+        web_order = WebOrder.objects.filter(
+            moguta_order_id=moguta_order_id,
+            is_deleted=False,
+        ).order_by('-id').first()
 
     if web_order is None:
         return JsonResponse({
@@ -1233,21 +1275,24 @@ def api_site_update_delivery(request):
     moguta_order_id = payload.get('moguta_order_id')
     order_number = str(payload.get('order_number') or '').strip()
 
-    # Ищем заявку: сначала по ID заказа сайта (надёжнее), затем по номеру.
+    # Ищем заявку сначала по номеру заказа: он выдаётся ИС и не повторяется,
+    # поэтому переживает откаты и переносы базы сайта. По moguta_order_id
+    # ищем только если номера нет: этот id может совпасть с id заказа,
+    # который существовал до восстановления базы сайта.
     web_order = None
 
-    if moguta_order_id:
+    if order_number:
+        web_order = WebOrder.objects.filter(
+            moguta_order_number=order_number
+        ).first()
+
+    if web_order is None and moguta_order_id:
         try:
             web_order = WebOrder.objects.filter(
                 moguta_order_id=int(moguta_order_id)
             ).first()
         except (TypeError, ValueError):
             web_order = None
-
-    if web_order is None and order_number:
-        web_order = WebOrder.objects.filter(
-            moguta_order_number=order_number
-        ).first()
 
     if web_order is None:
         return JsonResponse({
@@ -1414,8 +1459,9 @@ def api_site_statuses(request):
                 'message': 'IP %s не разрешён' % client_ip,
             }, status=403)
 
-    # ===== Шаг 3. Разбор списка ID =====
+    # ===== Шаг 3. Разбор списков =====
     ids_raw = request.GET.get('ids', '')
+    numbers_raw = request.GET.get('numbers', '')
 
     # Оставляем только числа: мусор в параметре не должен ронять запрос.
     ids = []
@@ -1424,15 +1470,22 @@ def api_site_statuses(request):
         if chunk.isdigit():
             ids.append(int(chunk))
 
-    if not ids:
+    # Номера заказов — строки вида 10140, 10141.
+    numbers = []
+    for chunk in numbers_raw.split(','):
+        chunk = chunk.strip()
+        if chunk:
+            numbers.append(chunk)
+
+    if not ids and not numbers:
         return JsonResponse({
             'success': False,
             'error': 'bad_request',
-            'message': 'Параметр ids обязателен, например ?ids=60,59',
+            'message': 'Нужен параметр ids или numbers, например ?ids=60,59 или ?numbers=10140,10141',
         }, status=400)
 
     # Защита от гигантского запроса: в ЛК редко больше 20 заказов.
-    if len(ids) > 100:
+    if len(ids) > 100 or len(numbers) > 100:
         return JsonResponse({
             'success': False,
             'error': 'too_many_ids',
@@ -1449,15 +1502,26 @@ def api_site_statuses(request):
     #
     # Файлы и макеты по удалённым заявкам при этом не отдаются —
     # это отдельный эндпоинт client/files, там фильтр is_deleted остаётся.
-    web_orders = WebOrder.objects.filter(
-        moguta_order_id__in=ids,
-    )
+    query = Q()
+    if ids:
+        query |= Q(moguta_order_id__in=ids)
+    if numbers:
+        query |= Q(moguta_order_number__in=numbers)
+
+    web_orders = WebOrder.objects.filter(query).distinct()
 
     statuses = {}
     for web_order in web_orders:
-        # Ключ — именно moguta_order_id: сайт знает свой ID заказа,
-        # а не наш внутренний.
-        statuses[str(web_order.moguta_order_id)] = get_site_status_payload(web_order)
+        payload = get_site_status_payload(web_order)
+
+        # Ключ по внутреннему id — для старых версий сайта и как запасной.
+        if web_order.moguta_order_id:
+            statuses[str(web_order.moguta_order_id)] = payload
+
+        # Ключ по номеру — основной: он не повторяется и переживает
+        # откаты базы сайта. Сайт ищет сначала по нему.
+        if web_order.moguta_order_number:
+            statuses[str(web_order.moguta_order_number)] = payload
 
     return JsonResponse({
         'success': True,
@@ -2885,12 +2949,14 @@ def api_site_update_customer_type(request):
     except (TypeError, ValueError):
         moguta_order_id = 0
 
+    order_number = str(data.get('order_number') or '').strip()
+
     customer_type = (data.get('customer_type') or '').strip()
 
-    if moguta_order_id <= 0:
+    if moguta_order_id <= 0 and not order_number:
         return JsonResponse({
             'success': False,
-            'error': 'Не указан moguta_order_id',
+            'error': 'Не указан moguta_order_id или order_number',
         }, status=400)
 
     if customer_type not in ('fiz', 'yur'):
@@ -2899,10 +2965,21 @@ def api_site_update_customer_type(request):
             'error': 'customer_type должен быть fiz или yur',
         }, status=400)
 
-    order = WebOrder.objects.filter(
-        moguta_order_id=moguta_order_id,
-        is_deleted=False,
-    ).first()
+    # Сначала по номеру: он выдаётся ИС, не повторяется и переживает
+    # откаты базы сайта. По moguta_order_id — только как запасной вариант.
+    order = None
+
+    if order_number:
+        order = WebOrder.objects.filter(
+            moguta_order_number=order_number,
+            is_deleted=False,
+        ).first()
+
+    if order is None and moguta_order_id > 0:
+        order = WebOrder.objects.filter(
+            moguta_order_id=moguta_order_id,
+            is_deleted=False,
+        ).first()
 
     if order is None:
         return JsonResponse({
