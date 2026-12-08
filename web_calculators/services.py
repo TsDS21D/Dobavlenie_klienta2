@@ -120,16 +120,31 @@ def get_options(calculator):
 
         # Бумаги: в API отдаём клиентское название, а если его нет —
         # полное складское. Привязка — через новую модель papers.
+        #
+        # allow_lamination — можно ли ламинировать эту бумагу в данном
+        # компоненте. По этому флагу калькулятор отключает неподходящие
+        # бумаги, когда клиент включает ламинацию.
+        paper_links = list(
+            comp.papers.all().select_related('material').order_by('order', 'id')
+        )
         papers = []
-        for cp in comp.papers.all().select_related('material').order_by('order', 'id'):
+        has_lamination_paper = False
+        for cp in paper_links:
             papers.append({
                 'id': cp.material.id,
                 'name': cp.customer_name or cp.material.name,
+                'allow_lamination': cp.allow_lamination,
             })
+            if cp.allow_lamination:
+                has_lamination_paper = True
 
         # Ламинация.
+        #
+        # Блок отдаём, только если ламинация разрешена у компонента
+        # И есть хотя бы одна бумага, которую можно ламинировать.
+        # Иначе клиент увидел бы галочку, с которой ничего нельзя выбрать.
         lamination_data = None
-        if comp.lamination_enabled:
+        if comp.lamination_enabled and has_lamination_paper:
             sides = []
             if comp.allow_lamination_single:
                 sides.append({'value': 'single', 'label': 'Односторонняя'})
@@ -437,6 +452,7 @@ def _calculate_component(calculator, comp, comp_in, circulation,
     lamination_side = None
     film = None
     if comp_in.get('lamination_enabled') and comp.lamination_enabled:
+        _validate_paper_lamination(comp, paper)
         lamination_side = comp_in.get('lamination_side', 'single')
         _validate_lamination_side(comp, lamination_side)
         film = _get_allowed_film(comp, comp_in.get('film_id'))
@@ -657,6 +673,26 @@ def _get_allowed_paper(comp, paper_id):
     if not comp.papers.filter(material_id=paper.id).exists():
         raise OrderCalculationError(f'Бумага "{paper.name}" недоступна в этом калькуляторе', 'paper_not_allowed')
     return paper
+
+
+def _validate_paper_lamination(comp, paper):
+    """
+    Проверяет, что бумагу можно использовать с ламинацией.
+
+    Совместимость задаётся в админке галочкой «Может использоваться
+    при ламинации» у связки компонент ↔ бумага (WebCalculatorComponentPaper).
+    Вызывается только тогда, когда ламинация действительно включена.
+    """
+    allowed = comp.papers.filter(
+        material_id=paper.id,
+        allow_lamination=True,
+    ).exists()
+    if not allowed:
+        raise OrderCalculationError(
+            f'Бумага "{paper.name}" не может использоваться с ламинацией',
+            'paper_lamination_not_allowed',
+            {'paper_id': paper.id},
+        )
 
 
 def _get_allowed_film(comp, film_id):
@@ -1087,7 +1123,7 @@ def build_webcalc_title(calculator, payload):
     return ' '.join(title_parts)[:200]
 
 
-def create_proschet_from_webcalc(calculator, data, user=None):
+def create_proschet_from_webcalc(calculator, data, user=None, mass_g=None):
     """
     Создаёт реальный просчёт (calculator.Proschet) со всеми вложенными
     объектами на основе данных от публичного калькулятора.
@@ -1099,6 +1135,8 @@ def create_proschet_from_webcalc(calculator, data, user=None):
         calculator — экземпляр WebCalculator.
         data       — словарь из JSON-запроса (формат как у calculate_price).
         user       — пользователь (пока не используется, оставлен для будущего).
+        mass_g     — масса изделия из уже выполненного расчёта (если есть);
+                     нужна для строки «Масса» в снимке параметров.
 
     Возвращает:
         созданный экземпляр Proschet.
@@ -1131,7 +1169,17 @@ def create_proschet_from_webcalc(calculator, data, user=None):
     comps_by_id = {c.id: c for c in calculator.components.all()}
     provided_ids = set()
 
-    # --- 2. Корневой просчёт ---
+    # --- 2. Параметры для карточки заказа ---
+    # Снимок того же текста, что уходит на сайт в характеристиках товара:
+    # клиентские названия бумаги/плёнки, порядок как в карточке заказа.
+    # Массу берём из расчёта; если её не передали — считаем здесь.
+    if mass_g is None:
+        mass_g = calculate_price(calculator, data).get('total_mass_g')
+    properties_text = render_webcalc_properties_text(
+        build_webcalc_properties(calculator, data, mass_g=mass_g)
+    )
+
+    # --- 3. Корневой просчёт ---
     # title = ПОДРОБНОЕ название, то же самое, что увидит клиент
     # в корзине на сайте. Собирается тем же генератором, что и название
     # товара в Moguta (build_webcalc_title) — чтобы в списке просчётов
@@ -1140,9 +1188,10 @@ def create_proschet_from_webcalc(calculator, data, user=None):
     proschet = Proschet.objects.create(
         title=build_webcalc_title(calculator, data),
         circulation=circulation,
+        properties=properties_text,
     )
 
-    # --- 3. Перебираем компоненты из payload ---
+    # --- 4. Перебираем компоненты из payload ---
     for comp_in in components_in:
         comp_id = comp_in.get('component_id')
         if comp_id not in comps_by_id:
@@ -1178,6 +1227,7 @@ def create_proschet_from_webcalc(calculator, data, user=None):
         lamination_side = None
         film = None
         if lamination_on:
+            _validate_paper_lamination(comp, paper)
             lamination_side = comp_in.get('lamination_side', 'single')
             _validate_lamination_side(comp, lamination_side)
             film = _get_allowed_film(comp, comp_in.get('film_id'))
@@ -1468,16 +1518,17 @@ def push_proschet_price_to_moguta(proschet):
 # СБОРКА ТОВАРА ДЛЯ MOGUTA (bukva-a.ru)
 # ============================================================================
 
-def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=None):
+def build_webcalc_properties(calculator, payload, mass_g=None):
     """
-    Собирает словарь товара для Moguta API.
+    Собирает характеристики товара в порядке карточки заказа:
+    Тираж, Печать, Бумага, Ламинация, Скругление углов,
+    Количество макетов, Масса.
 
-    Название — короткое: «Визитки 90×50 мм».
-    Параметры передаются отдельными характеристиками:
-    бумага, печать, тираж, ламинация, скругление углов,
-    количество макетов, масса.
+    Используется в двух местах:
+      • build_product_for_webcalc — уходит на сайт в характеристиках товара;
+      • create_proschet_from_webcalc — сохраняется в просчёте как снимок
+        для блока «Кратко» в карточке заказа.
     """
-    from django.conf import settings
     from sklad.models import Material
     from decimal import Decimal, ROUND_HALF_UP
     from .models import WebCalculatorComponentPaper, WebCalculatorComponentFilm
@@ -1485,23 +1536,6 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
     circulation = int(payload.get('circulation', 0))
     components_in = payload.get('components') or []
     comps_by_id = {c.id: c for c in calculator.components.all()}
-
-    title = build_webcalc_title(calculator, payload)
-
-    if price is not None:
-        actual_price = float(price)
-    else:
-        actual_price = float(proschet.total_price)
-
-    if price is not None:
-        try:
-            if abs(float(price) - float(proschet.total_price)) > 0.01:
-                logger.info(
-                    "Цена просчёта %s подогнана: расчёт=%s, в БД=%s",
-                    proschet.number, price, proschet.total_price,
-                )
-        except (ValueError, TypeError):
-            pass
 
     def _paper_name(comp, paper_id):
         link = WebCalculatorComponentPaper.objects.filter(
@@ -1541,15 +1575,12 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
             continue
         prefix = f'{comp.name}: ' if len(components_in) > 1 else ''
 
-        paper_name = ''
-        if comp_in.get('paper_id'):
-            paper_name = _paper_name(comp, comp_in['paper_id'])
-        if paper_name:
-            properties_list.append({
-                'name': f'{prefix}Бумага',
-                'type': 'string',
-                'value': paper_name,
-            })
+        # Порядок — как в карточке заказа: Тираж, Печать, Бумага.
+        properties_list.append({
+            'name': f'{prefix}Тираж',
+            'type': 'string',
+            'value': f'{circulation} шт.',
+        })
 
         combo = comp_in.get('print_combo')
         if combo and combo in COMBO_TEXTS:
@@ -1559,11 +1590,15 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
                 'value': COMBO_TEXTS[combo],
             })
 
-        properties_list.append({
-            'name': f'{prefix}Тираж',
-            'type': 'string',
-            'value': f'{circulation} шт.',
-        })
+        paper_name = ''
+        if comp_in.get('paper_id'):
+            paper_name = _paper_name(comp, comp_in['paper_id'])
+        if paper_name:
+            properties_list.append({
+                'name': f'{prefix}Бумага',
+                'type': 'string',
+                'value': paper_name,
+            })
 
         lamination_on = bool(comp_in.get('lamination_enabled')) and comp.lamination_enabled
         if lamination_on:
@@ -1623,6 +1658,55 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
             'type': 'string',
             'value': mass_text,
         })
+
+    return properties_list
+
+
+def render_webcalc_properties_text(properties_list):
+    """
+    Превращает характеристики в текст для Product.properties.
+
+    Формат тот же, что сайт пишет в заявку: «Название: значение<br>…».
+    «Скругление углов» выводится без значения — как на сайте.
+    """
+    lines = []
+    for prop in properties_list:
+        if prop['name'] == 'Скругление углов':
+            lines.append(prop['name'])
+        else:
+            lines.append(f"{prop['name']}: {prop['value']}")
+    return '<br>'.join(lines)
+
+
+def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=None):
+    """
+    Собирает словарь товара для Moguta API.
+
+    Название — короткое: «Визитки 90×50 мм».
+    Параметры передаются отдельными характеристиками:
+    бумага, печать, тираж, ламинация, скругление углов,
+    количество макетов, масса.
+    """
+    from django.conf import settings
+
+    title = build_webcalc_title(calculator, payload)
+
+    if price is not None:
+        actual_price = float(price)
+    else:
+        actual_price = float(proschet.total_price)
+
+    if price is not None:
+        try:
+            if abs(float(price) - float(proschet.total_price)) > 0.01:
+                logger.info(
+                    "Цена просчёта %s подогнана: расчёт=%s, в БД=%s",
+                    proschet.number, price, proschet.total_price,
+                )
+        except (ValueError, TypeError):
+            pass
+
+    properties_list = build_webcalc_properties(calculator, payload, mass_g=mass_g)
 
     lines = [f'<h3>{title}</h3>', '<ul>']
     for prop in properties_list:

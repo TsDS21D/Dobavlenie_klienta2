@@ -73,11 +73,12 @@ class WebCalculatorComponentPaperInline(NestedTabularInline):
     """
     Inline доступных бумаг внутри компонента.
     Tabular — бумаги удобнее видеть таблицей.
-    Колонки: порядок, материал, название для клиента.
+    Колонки: порядок, материал, название для клиента,
+    «может использоваться при ламинации».
     """
     model = WebCalculatorComponentPaper
     extra = 1
-    fields = ('order', 'material', 'customer_name')
+    fields = ('order', 'material', 'customer_name', 'allow_lamination')
     ordering = ('order', 'id')
     autocomplete_fields = ('material',)
     verbose_name = 'Доступная бумага'
@@ -335,7 +336,7 @@ class WebCalculatorCirculationPresetAdmin(admin.ModelAdmin):
 @admin.register(WebCalculatorComponentPaper)
 class WebCalculatorComponentPaperAdmin(admin.ModelAdmin):
     """Отдельная админка доступных бумаг — для поиска."""
-    list_display = ('id', 'component', 'material', 'customer_name', 'order')
+    list_display = ('id', 'component', 'material', 'customer_name', 'allow_lamination', 'order')
     list_filter = ('component__calculator',)
     search_fields = ('component__name', 'component__calculator__name', 'material__name', 'customer_name')
     autocomplete_fields = ('component', 'material')

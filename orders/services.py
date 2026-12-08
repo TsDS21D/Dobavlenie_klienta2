@@ -209,6 +209,9 @@ def create_order_from_proschet(proschet, comment='', created_by=None):
         position=1,
         total_price=frozen_total_price,
         frozen_discount=applied_discount,  # Используем возвращённую скидку
+        # Параметры изделия для блока «Кратко» (снимок из веб-калькулятора).
+        # У ручных просчётов поле пустое — блок не выводится.
+        properties=proschet.properties or '',
     )
 
     # --- Шаг 3. Проходим по всем не удалённым печатным компонентам ---
@@ -471,6 +474,9 @@ def add_product_to_order(proschet, order):
         position=next_position,
         total_price=frozen_total_price,
         frozen_discount=applied_discount,  # Берём из _calculate_final_prices
+        # Параметры изделия для блока «Кратко» (снимок из веб-калькулятора).
+        # У ручных просчётов поле пустое — блок не выводится.
+        properties=proschet.properties or '',
     )
 
     # --- Шаг 2. Проходим по всем не удалённым печатным компонентам ---

@@ -768,7 +768,7 @@
         .then(r => r.json()).then(data => {
             if (!data.success) { showNotification('Ошибка: ' + data.error, 'error'); btn.disabled = false; btn.textContent = originalText; return; }
             showNotification('Просчёт ' + data.proschet_number + ' создан', 'success');
-            setTimeout(() => window.location.href = '/calculator/?proschet_id=' + data.proschet_id, 500);
+            setTimeout(() => window.location.href = '/proschety/?proschet_id=' + data.proschet_id, 500);
         }).catch(() => { showNotification('Ошибка сети', 'error'); btn.disabled = false; btn.textContent = originalText; });
     }
 

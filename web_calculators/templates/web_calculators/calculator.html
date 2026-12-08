@@ -103,11 +103,26 @@
             slug: "{{ calculator.slug|escapejs }}",
             optionsUrl: "{% url 'web_calculators:options_api' calculator.slug %}",
             priceUrl: "{% url 'web_calculators:price_api' calculator.slug %}",
-            createProschetUrl: "{% url 'web_calculators:create_proschet_api' calculator.slug %}"
+            createProschetUrl: "{% url 'web_calculators:create_proschet_api' calculator.slug %}",
+            // Кнопки действий (просчёт, шаблон, заказ) — только сотрудникам ИС.
+            isStaff: {{ is_staff|yesno:"true,false" }}
         };
     </script>
 
+    <!--
+        Скрытые кнопки для price_orders.js — модуля со страницы /proschety/.
+        Он находит кнопки по id и вешает обработчики; видимые кнопки
+        в блоке результата кликают по ним после создания просчёта.
+    -->
+    <div style="display: none;" aria-hidden="true">
+        <button type="button" id="create-new-order-btn"></button>
+        <button type="button" id="add-to-existing-order-btn"></button>
+    </div>
+
     <!-- ==================== JS СТРАНИЦЫ ==================== -->
+    <!-- Кнопки «Создать новый заказ» и «Добавить в имеющийся» —
+        тот же модуль, что на /proschety/ и /calculator/. -->
+    <script src="{% static 'calculator/js/sections/price_orders.js' %}"></script>
     <script src="{% static 'web_calculators/js/calculator.js' %}"></script>
 
 </body>

@@ -62,6 +62,10 @@ def web_calculator_view(request, slug):
     calculator = get_object_or_404(WebCalculator, slug=slug, is_active=True)
     response = render(request, 'web_calculators/calculator.html', {
         'calculator': calculator,
+        # Кнопки действий (создать просчёт, шаблон, заказ) показываем
+        # только сотрудникам: сама страница нужна и клиентам в iframe
+        # на bukva-a.ru, но действия доступны только в ИС.
+        'is_staff': request.user.is_staff,
     })
     # Разрешаем встраивать только с bukva-a.ru (и со своего домена — на случай тестов).
     response['Content-Security-Policy'] = (
@@ -254,7 +258,12 @@ def web_calculator_add_to_cart_api(request, slug):
     # (когда клиент откроет корзину на bukva-a.ru).
     _t = time.time()
     try:
-        proschet = create_proschet_from_webcalc(calculator, payload, user=None)
+        proschet = create_proschet_from_webcalc(
+            calculator, payload, user=None,
+            # Масса уже посчитана выше — передаём, чтобы не считать дважды
+            # и записать в параметры просчёта ровно то же значение.
+            mass_g=result['total_mass_g'],
+        )
     except OrderCalculationError as e:
         # Ошибки валидации — возвращаем клиенту как есть.
         return JsonResponse(e.to_dict(), status=400)

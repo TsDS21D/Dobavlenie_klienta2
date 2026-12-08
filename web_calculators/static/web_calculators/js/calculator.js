@@ -77,6 +77,14 @@ var WC = {
         }
         console.log('🖼️ Режим встраивания (iframe):', this.isEmbedded);
 
+        // Мостик для price_orders.js: модуль кнопок «Создать новый заказ»
+        // и «Добавить в имеющийся» берёт id просчёта отсюда.
+        var self = this;
+        if (!window.priceSection) window.priceSection = {};
+        window.priceSection.getCurrentProschetId = function () {
+            return self.state.lastProschetId || null;
+        };
+
         // Применяем встроенный режим: класс на <body>, скрытие шапки,
         // отслеживание высоты и отправка её родителю.
         if (this.isEmbedded) {
@@ -194,6 +202,12 @@ var WC = {
         // recalcInProgress — защита от параллельных запросов.
         this.state.needsRecalc = false;
         this.state.recalcInProgress = false;
+
+        // lastProschetId — id последнего созданного просчёта: его забирают
+        // кнопки «Создать новый заказ» и «Добавить в имеющийся».
+        // createInProgress — защита от повторного создания просчёта.
+        this.state.lastProschetId = null;
+        this.state.createInProgress = false;
     },
 
     /**
@@ -461,6 +475,11 @@ var WC = {
         });
         field.appendChild(select);
 
+        // Запоминаем ссылки на поле и селект: их использует
+        // syncPaperForLamination при включении/выключении ламинации.
+        comp._paperField = field;
+        comp._paperSelect = select;
+
         return field;
     },
 
@@ -547,11 +566,78 @@ var WC = {
             this.state[comp.id].lamination_enabled = enabled;
             extra.style.display = enabled ? 'block' : 'none';
             this.markDirty();
+            // Переключаем/приглушаем бумаги под новое состояние ламинации.
+            this.syncPaperForLamination(comp);
         });
 
         field.appendChild(extra);
 
+        // Приводим список бумаг в соответствие с текущим состоянием
+        // галочки (на случай, если ламинация включена по умолчанию).
+        this.syncPaperForLamination(comp);
+
         return field;
+    },
+
+    /**
+     * Приводит список бумаг в соответствие с галочкой «С ламинацией»:
+     *   • пока ламинация включена — неподходящие бумаги недоступны
+     *     (disabled), чтобы клиент не выбрал заведомо неверную;
+     *   • если выбранная бумага не подходит — переключаем на ближайшую
+     *     подходящую: сначала следующую по порядку, затем предыдущую.
+     *
+     * Вызывается при переключении галочки и один раз при построении формы.
+     */
+    syncPaperForLamination: function (comp) {
+        var st = this.state[comp.id];
+        var select = comp._paperSelect;
+        if (!select) return;
+
+        var enabled = !!st.lamination_enabled;
+
+        // 1. Неподходящие бумаги недоступны, пока включена ламинация.
+        for (var i = 0; i < select.options.length; i++) {
+            var paper = comp.papers[i];
+            select.options[i].disabled = enabled && paper && !paper.allow_lamination;
+        }
+
+        if (!enabled) return;
+
+        // 2. Текущая бумага подходит — ничего не меняем.
+        var current = null;
+        for (var j = 0; j < comp.papers.length; j++) {
+            if (comp.papers[j].id === st.paper_id) { current = comp.papers[j]; break; }
+        }
+        if (current && current.allow_lamination) return;
+
+        // 3. Ищем ближайшую подходящую: следующая, иначе предыдущая.
+        var idx = -1;
+        for (var k = 0; k < comp.papers.length; k++) {
+            if (comp.papers[k].id === st.paper_id) { idx = k; break; }
+        }
+
+        var target = null;
+        for (var n = idx + 1; n < comp.papers.length; n++) {
+            if (comp.papers[n].allow_lamination) { target = comp.papers[n]; break; }
+        }
+        if (!target) {
+            var start = idx < 0 ? comp.papers.length - 1 : idx - 1;
+            for (var m = start; m >= 0; m--) {
+                if (comp.papers[m].allow_lamination) { target = comp.papers[m]; break; }
+            }
+        }
+        // Сюда не попадём: если подходящих бумаг нет, блок ламинации
+        // сервер вообще не отдаёт, и эта функция не вызывается.
+        if (!target) return;
+
+        // 4. Переключаем бумагу, показываем подсказку и пересчитываем цену.
+        st.paper_id = target.id;
+        select.value = String(target.id);
+        this.flashFieldHint(
+            comp._paperField,
+            'Бумага автоматически изменена на подходящую для ламинации'
+        );
+        this.scheduleAutoRecalc();
     },
 
     /**
@@ -1190,7 +1276,16 @@ var WC = {
         if (resultBox) {
             resultBox.addEventListener('click', function (e) {
                 if (e.target.closest('.wc-result-create-proschet')) {
-                    self.onCreateProschet();
+                    self.onCreateProschet(e.target.closest('.wc-result-create-proschet'));
+                }
+                if (e.target.closest('.wc-result-create-template')) {
+                    self.onCreateTemplate(e.target.closest('.wc-result-create-template'));
+                }
+                if (e.target.closest('.wc-result-create-order')) {
+                    self.onCreateNewOrder(e.target.closest('.wc-result-create-order'));
+                }
+                if (e.target.closest('.wc-result-add-to-existing')) {
+                    self.onAddToExistingOrder(e.target.closest('.wc-result-add-to-existing'));
                 }
                 if (e.target.closest('.wc-result-add-to-cart')) {
                     self.onAddToCart();
@@ -1368,17 +1463,30 @@ var WC = {
         html += '<div class="wc-result-price">' + this.formatPrice(data.total_price) + '</div>';
         html += '<div class="wc-result-per-unit">' + this.formatPrice(data.price_per_unit) + ' за штуку</div>';
 
-        // Кнопка в зависимости от режима:
-        //  - вне iframe (сотрудник): «Создать просчёт»;
-        //  - внутри iframe (клиент на bukva-a.ru): «Добавить в корзину».
+        // Кнопки зависят от режима:
+        //  - внутри iframe (клиент на bukva-a.ru): только «Добавить в корзину»;
+        //  - вне iframe и сотрудник ИС: «Создать просчёт» + действия
+        //    «Создать шаблон», «Создать новый заказ», «Добавить в имеющийся»;
+        //  - вне iframe и не сотрудник: действий нет.
         if (this.isEmbedded) {
             html += '<button type="button" class="wc-btn wc-btn-primary wc-result-add-to-cart">'
                  +  'Добавить в корзину'
                  +  '</button>';
-        } else {
+        } else if (this.config.isStaff) {
             html += '<button type="button" class="wc-btn wc-btn-primary wc-result-create-proschet">'
                  +  'Создать просчёт'
                  +  '</button>';
+            html += '<div class="wc-result-actions">'
+                 +  '<button type="button" class="wc-btn wc-btn-outline wc-result-create-template">'
+                 +  'Создать шаблон'
+                 +  '</button>'
+                 +  '<button type="button" class="wc-btn wc-btn-primary wc-result-create-order">'
+                 +  'Создать новый заказ'
+                 +  '</button>'
+                 +  '<button type="button" class="wc-btn wc-btn-outline wc-result-add-to-existing">'
+                 +  'Добавить в имеющийся'
+                 +  '</button>'
+                 +  '</div>';
         }
 
         // Детали (без «Общей суммы» — она крупно выше).
@@ -1506,10 +1614,21 @@ var WC = {
             html += '<button type="button" class="wc-btn wc-btn-primary wc-result-add-to-cart" disabled>'
                  +  'Добавить в корзину'
                  +  '</button>';
-        } else {
+        } else if (this.config.isStaff) {
             html += '<button type="button" class="wc-btn wc-btn-primary wc-result-create-proschet" disabled>'
                  +  'Создать просчёт'
                  +  '</button>';
+            html += '<div class="wc-result-actions">'
+                 +  '<button type="button" class="wc-btn wc-btn-outline wc-result-create-template" disabled>'
+                 +  'Создать шаблон'
+                 +  '</button>'
+                 +  '<button type="button" class="wc-btn wc-btn-primary wc-result-create-order" disabled>'
+                 +  'Создать новый заказ'
+                 +  '</button>'
+                 +  '<button type="button" class="wc-btn wc-btn-outline wc-result-add-to-existing" disabled>'
+                 +  'Добавить в имеющийся'
+                 +  '</button>'
+                 +  '</div>';
         }
         box.innerHTML = html;
         this.lastResult = null;
@@ -1810,28 +1929,12 @@ var WC = {
     },
 
     /**
-     * Отправляет payload на create-proschet. При успехе — редирект
-     * на страницу калькулятора с созданным просчётом.
+     * Общая часть создания просчёта: отправляет форму на create-proschet.
+     * Возвращает Promise с JSON-ответом.
      */
-    onCreateProschet: function () {
-        if (this.state.recalcInProgress) return;
-
-        if (!this.checkFormValidity()) {
-            this.showError('Заполните форму корректно перед созданием просчёта');
-            return;
-        }
-
+    _postCreateProschet: function () {
         var payload = this._buildPayload();
-        var btn = document.querySelector('.wc-result-create-proschet');
-        var originalText = btn ? btn.textContent : '';
-
-        if (btn) {
-            btn.disabled = true;
-            btn.textContent = 'Создание…';
-        }
-
-        var self = this;
-        fetch(this.config.createProschetUrl, {
+        return fetch(this.config.createProschetUrl, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -1839,22 +1942,109 @@ var WC = {
                 'X-CSRFToken': this.getCsrfToken()
             },
             body: JSON.stringify(payload)
-        })
-        .then(function (r) { return r.json(); })
+        }).then(function (r) { return r.json(); });
+    },
+
+    /**
+     * Создаёт просчёт и выполняет действие:
+     *   'proschet'  — открыть его на /proschety/;
+     *   'template'  — перейти в /shablony/?proschet_id=…;
+     *   'new_order' — создать заказ (дальше работает price_orders.js);
+     *   'existing'  — добавить в существующий заказ (price_orders.js).
+     */
+    _createProschetAndAct: function (action, btn) {
+        if (this.state.recalcInProgress || this.state.createInProgress) return;
+
+        if (!this.checkFormValidity()) {
+            this.showError('Заполните форму корректно перед созданием просчёта');
+            return;
+        }
+
+        this.state.createInProgress = true;
+
+        var originalText = btn ? btn.textContent : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Создание…';
+        }
+
+        var self = this;
+
+        this._postCreateProschet()
         .then(function (data) {
             if (!data.success) {
-                self.showError(data.error || 'Не удалось создать просчёт');
+                self.state.createInProgress = false;
                 if (btn) { btn.disabled = false; btn.textContent = originalText; }
+                self.showError(data.error || 'Не удалось создать просчёт');
                 return;
             }
-            // Успех — переходим на страницу калькулятора с созданным просчётом.
-            window.location.href = '/calculator/?proschet_id=' + data.proschet_id;
+
+            // id просчёта забирают кнопки заказа через
+            // window.priceSection.getCurrentProschetId().
+            self.state.lastProschetId = data.proschet_id;
+
+            if (action === 'proschet') {
+                window.location.href = '/proschety/?proschet_id=' + data.proschet_id;
+                return;
+            }
+
+            if (action === 'template') {
+                window.location.href = '/shablony/?proschet_id=' + data.proschet_id;
+                return;
+            }
+
+            // Дальше работу делает price_orders.js: он находит скрытую
+            // кнопку по id и сам вызывает нужный эндпоинт заказов.
+            var hiddenId = action === 'new_order'
+                ? 'create-new-order-btn'
+                : 'add-to-existing-order-btn';
+            var hiddenBtn = document.getElementById(hiddenId);
+
+            if (!hiddenBtn) {
+                self.state.createInProgress = false;
+                if (btn) { btn.disabled = false; btn.textContent = originalText; }
+                self.showError('Не найдена кнопка действия');
+                return;
+            }
+
+            hiddenBtn.click();
+
+            // Если заказ создать не удалось, страница останется —
+            // вернём кнопку через 5 секунд.
+            setTimeout(function () {
+                self.state.createInProgress = false;
+                if (btn && document.body.contains(btn)) {
+                    btn.disabled = false;
+                    btn.textContent = originalText;
+                }
+            }, 5000);
         })
         .catch(function (err) {
             console.error(err);
-            self.showError('Ошибка сети при создании просчёта');
+            self.state.createInProgress = false;
             if (btn) { btn.disabled = false; btn.textContent = originalText; }
+            self.showError('Ошибка сети при создании просчёта');
         });
+    },
+
+    // «Создать просчёт» — открыть просчёт на /proschety/.
+    onCreateProschet: function (btn) {
+        this._createProschetAndAct('proschet', btn);
+    },
+
+    // «Создать шаблон» — создать просчёт и перейти в справочник шаблонов.
+    onCreateTemplate: function (btn) {
+        this._createProschetAndAct('template', btn);
+    },
+
+    // «Создать новый заказ» — создать просчёт и новый заказ из него.
+    onCreateNewOrder: function (btn) {
+        this._createProschetAndAct('new_order', btn);
+    },
+
+    // «Добавить в имеющийся» — создать просчёт и выбрать заказ.
+    onAddToExistingOrder: function (btn) {
+        this._createProschetAndAct('existing', btn);
     },
 
     /**
