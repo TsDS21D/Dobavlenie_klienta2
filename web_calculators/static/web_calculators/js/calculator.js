@@ -218,12 +218,6 @@ var WC = {
         block.className = 'wc-component';
         block.dataset.componentId = comp.id;
 
-        // Заголовок компонента.
-        var title = document.createElement('h3');
-        title.className = 'wc-component-title';
-        title.textContent = comp.name;
-        block.appendChild(title);
-
         // 1. Блок размера (селект пресетов + поля ширины/высоты).
         block.appendChild(this.buildSizeBlock(comp));
 
@@ -276,44 +270,8 @@ var WC = {
 
         var hasPresets = comp.size.presets.length > 0;
 
-        // --- Выпадающий список ---
-        var select = document.createElement('select');
-        select.className = 'wc-size-select';
-
-        if (hasPresets) {
-            // Опции-пресеты (90×50, 85×55 и т.п.).
-            var self = this;
-            comp.size.presets.forEach(function (p, index) {
-                var opt = document.createElement('option');
-                opt.value = 'preset_' + index;
-                // ИСПОЛЬЗУЕМ ПОДПИСЬ С СЕРВЕРА:
-                // Бэкенд (services.py) уже подставляет туда "Подпись" из админки, 
-                // а если её нет — формат "Ширина×Высота".
-                opt.textContent = p.label; 
-                opt.dataset.w = p.w;
-                opt.dataset.h = p.h;
-                
-                // Если это дефолтный пресет — выделяем его в селекте
-                if (comp.default_size_preset_id && p.id === comp.default_size_preset_id) {
-                    opt.selected = true;
-                }
-                
-                select.appendChild(opt);
-            });
-            // Опция «Свой размер».
-            var customOpt = document.createElement('option');
-            customOpt.value = 'custom';
-            customOpt.textContent = 'Свой размер';
-            select.appendChild(customOpt);
-        } else {
-            // Если пресетов нет — единственная опция «Свой размер».
-            var onlyCustom = document.createElement('option');
-            onlyCustom.value = 'custom';
-            onlyCustom.textContent = 'Свой размер';
-            select.appendChild(onlyCustom);
-        }
-
-        field.appendChild(select);
+        // Сам выпадающий список создаётся ниже, после полей ширины/высоты:
+        // ему нужны ссылки на row и inputs для варианта «Свой размер».
 
         // --- Ряд полей ширины/высоты (скрыт, если выбран пресет) ---
         var row = document.createElement('div');
@@ -387,30 +345,54 @@ var WC = {
 
         field.appendChild(row);
 
-        // --- Обработчик выбора пресета/своего размера ---
-        select.addEventListener('change', () => {
-            var value = select.value;
-            if (value === 'custom') {
-                // Показываем поля ввода. Подставляем текущие значения,
-                // чтобы клиент мог их сразу править.
-                row.classList.remove('wc-hidden');
-                wInput.value = this.state[comp.id].width_mm;
-                hInput.value = this.state[comp.id].height_mm;
-            } else {
-                // Пресет — берём ширину/высоту из data-атрибутов.
-                var opt = select.options[select.selectedIndex];
-                var pw = parseFloat(opt.dataset.w);
-                var ph = parseFloat(opt.dataset.h);
-                this.state[comp.id].width_mm = pw;
-                this.state[comp.id].height_mm = ph;
-                // Скрываем поля (значения всё равно берутся из state).
-                row.classList.add('wc-hidden');
-                this.updateSizePreview();
+        // --- Кастомный выпадающий список размера ---
+        var sizeOptions = [];
+        if (hasPresets) {
+            comp.size.presets.forEach(function (p, index) {
+                sizeOptions.push({
+                    value: 'preset_' + index,
+                    label: p.label,
+                    w: p.w,
+                    h: p.h,
+                });
+            });
+        }
+        sizeOptions.push({ value: 'custom', label: 'Свой размер' });
+
+        var selectedSize = 'custom';
+        if (hasPresets) {
+            selectedSize = 'preset_0';
+            comp.size.presets.forEach(function (p, index) {
+                if (comp.default_size_preset_id && p.id === comp.default_size_preset_id) {
+                    selectedSize = 'preset_' + index;
+                }
+            });
+        }
+
+        var selfSize = this;
+        var sizeWidget = this._buildDropdown(
+            sizeOptions,
+            selectedSize,
+            function (value, opt) {
+                if (value === 'custom') {
+                    // Показываем поля ввода. Подставляем текущие значения,
+                    // чтобы клиент мог их сразу править.
+                    row.classList.remove('wc-hidden');
+                    wInput.value = selfSize.state[comp.id].width_mm;
+                    hInput.value = selfSize.state[comp.id].height_mm;
+                } else {
+                    // Пресет — берём ширину/высоту из опции.
+                    selfSize.state[comp.id].width_mm = opt.w;
+                    selfSize.state[comp.id].height_mm = opt.h;
+                    // Скрываем поля (значения всё равно берутся из state).
+                    row.classList.add('wc-hidden');
+                    selfSize.updateSizePreview();
+                }
+                selfSize.markDirty();
+                selfSize.scheduleAutoRecalc();
             }
-            this.markDirty();
-            // Смена пресета — тоже триггер автопересчёта.
-            this.scheduleAutoRecalc();
-        });
+        );
+        field.insertBefore(sizeWidget.container, row);
 
         // Подсказка о допустимом диапазоне размеров.
         var hint = document.createElement('div');
@@ -420,6 +402,118 @@ var WC = {
         field.appendChild(hint);
 
         return field;
+    },
+
+    /**
+     * Универсальный кастомный выпадающий список (без категорий).
+     *
+     * Использует те же классы и поведение, что и список бумаги:
+     * кнопка-триггер, меню, подсветка выбранного, клик мимо/Escape.
+     *
+     * options       — [{ value, label, ... }]
+     * selectedValue — выбранное значение
+     * onChange      — вызывается только при выборе пользователем
+     * opts          — { className } — дополнительный класс контейнера
+     */
+    _buildDropdown: function (options, selectedValue, onChange, opts) {
+        var self = this;
+        opts = opts || {};
+
+        var container = document.createElement('div');
+        container.className = 'wc-paper-select' + (opts.className ? ' ' + opts.className : '');
+
+        var trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'wc-paper-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        var triggerText = document.createElement('span');
+        triggerText.className = 'wc-paper-trigger-text';
+
+        var arrow = document.createElement('span');
+        arrow.className = 'wc-paper-arrow';
+        arrow.textContent = '▼';
+
+        trigger.appendChild(triggerText);
+        trigger.appendChild(arrow);
+        container.appendChild(trigger);
+
+        var menu = document.createElement('div');
+        menu.className = 'wc-paper-menu';
+        menu.setAttribute('role', 'listbox');
+        container.appendChild(menu);
+
+        var items = {};
+
+        options.forEach(function (opt) {
+            var item = document.createElement('div');
+            item.className = 'wc-paper-item wc-paper-item--flat';
+            item.setAttribute('role', 'option');
+            item.dataset.value = opt.value;
+            item.title = opt.label;
+            item.textContent = opt.label;
+
+            item.addEventListener('click', function (e) {
+                e.stopPropagation();
+                widget.setValue(opt.value);
+                self._closePaperMenu(widget);
+                if (typeof onChange === 'function') {
+                    onChange(opt.value, opt);
+                }
+            });
+
+            menu.appendChild(item);
+            items[String(opt.value)] = item;
+        });
+
+        var widget = {
+            container: container,
+            trigger: trigger,
+            triggerText: triggerText,
+            menu: menu,
+            items: items,
+            value: null,
+
+            setValue: function (value) {
+                var key = String(value);
+                var found = null;
+                options.forEach(function (o) {
+                    if (String(o.value) === key) found = o;
+                });
+                if (!found) return;
+
+                this.value = found.value;
+                triggerText.textContent = found.label;
+                triggerText.title = found.label;
+
+                Object.keys(items).forEach(function (k) {
+                    items[k].classList.toggle('is-selected', k === key);
+                    items[k].setAttribute('aria-selected', k === key ? 'true' : 'false');
+                });
+            }
+        };
+
+        trigger.addEventListener('click', function (e) {
+            e.stopPropagation();
+            self._togglePaperMenu(widget);
+        });
+
+        container.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                self._closePaperMenu(widget);
+                trigger.focus();
+            }
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!container.contains(e.target)) {
+                self._closePaperMenu(widget);
+            }
+        });
+
+        widget.setValue(selectedValue);
+        return widget;
     },
 
     /**
@@ -433,19 +527,21 @@ var WC = {
         label.textContent = 'Печать';
         field.appendChild(label);
 
-        var select = document.createElement('select');
-        comp.print_options.forEach(opt => {
-            var o = document.createElement('option');
-            o.value = opt.value;
-            o.textContent = opt.label;
-            select.appendChild(o);
+        var self = this;
+        var options = comp.print_options.map(function (opt) {
+            return { value: opt.value, label: opt.label };
         });
-        select.value = this.state[comp.id].print_combo;
-        select.addEventListener('change', () => {
-            this.state[comp.id].print_combo = select.value;
-            this.markDirty();
-        });
-        field.appendChild(select);
+
+        var widget = this._buildDropdown(
+            options,
+            this.state[comp.id].print_combo,
+            function (value) {
+                self.state[comp.id].print_combo = value;
+                self.markDirty();
+                self.scheduleAutoRecalc();
+            }
+        );
+        field.appendChild(widget.container);
 
         return field;
     },
@@ -656,11 +752,22 @@ var WC = {
         if (!widget) return;
         if (widget.menu.classList.contains('is-open')) {
             this._closePaperMenu(widget);
-        } else {
-            widget.menu.classList.add('is-open');
-            widget.container.classList.add('is-open');
-            widget.trigger.setAttribute('aria-expanded', 'true');
+            return;
         }
+
+        // Закрываем другие открытые списки (их может быть несколько:
+        // бумага, размер, печать, тираж и т.д.).
+        document.querySelectorAll('.wc-paper-select.is-open').forEach(function (el) {
+            if (el !== widget.container) {
+                el.classList.remove('is-open');
+                var t = el.querySelector('.wc-paper-trigger');
+                if (t) t.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        widget.menu.classList.add('is-open');
+        widget.container.classList.add('is-open');
+        widget.trigger.setAttribute('aria-expanded', 'true');
     },
 
     _closePaperMenu: function (widget) {
@@ -706,19 +813,20 @@ var WC = {
             sideLabel.textContent = 'Сторона';
             sideField.appendChild(sideLabel);
 
-            var sideSelect = document.createElement('select');
-            comp.lamination.sides.forEach(s => {
-                var o = document.createElement('option');
-                o.value = s.value;
-                o.textContent = s.label;
-                sideSelect.appendChild(o);
+            var selfSide = this;
+            var sideOptions = comp.lamination.sides.map(function (s) {
+                return { value: s.value, label: s.label };
             });
-            sideSelect.value = this.state[comp.id].lamination_side;
-            sideSelect.addEventListener('change', () => {
-                this.state[comp.id].lamination_side = sideSelect.value;
-                this.markDirty();
-            });
-            sideField.appendChild(sideSelect);
+            var sideWidget = this._buildDropdown(
+                sideOptions,
+                this.state[comp.id].lamination_side,
+                function (value) {
+                    selfSide.state[comp.id].lamination_side = value;
+                    selfSide.markDirty();
+                    selfSide.scheduleAutoRecalc();
+                }
+            );
+            sideField.appendChild(sideWidget.container);
             extra.appendChild(sideField);
         }
 
@@ -731,19 +839,20 @@ var WC = {
             filmLabel.textContent = 'Плёнка';
             filmField.appendChild(filmLabel);
 
-            var filmSelect = document.createElement('select');
-            comp.lamination.films.forEach(f => {
-                var o = document.createElement('option');
-                o.value = f.id;
-                o.textContent = f.name;   // клиентское название, если задано
-                filmSelect.appendChild(o);
+            var selfFilm = this;
+            var filmOptions = comp.lamination.films.map(function (f) {
+                return { value: String(f.id), label: f.name };
             });
-            filmSelect.value = this.state[comp.id].film_id;
-            filmSelect.addEventListener('change', () => {
-                this.state[comp.id].film_id = parseInt(filmSelect.value, 10);
-                this.markDirty();
-            });
-            filmField.appendChild(filmSelect);
+            var filmWidget = this._buildDropdown(
+                filmOptions,
+                String(this.state[comp.id].film_id),
+                function (value) {
+                    selfFilm.state[comp.id].film_id = parseInt(value, 10);
+                    selfFilm.markDirty();
+                    selfFilm.scheduleAutoRecalc();
+                }
+            );
+            filmField.appendChild(filmWidget.container);
             extra.appendChild(filmField);
         }
 
@@ -950,78 +1059,54 @@ var WC = {
 
             row.appendChild(labelLine);
 
-            // Выпадающий список.
-            var select = document.createElement('select');
-            select.className = 'wc-quantity-select';
+            // Варианты: пресеты + «Свой вариант».
+            var qtyOptions = (presets || []).map(function (v) {
+                return { value: String(v), label: v + ' шт.' };
+            });
+            qtyOptions.push({ value: 'custom', label: 'Свой вариант' });
 
-            // Пресеты.
-            if (presets.length) {
-                presets.forEach(function (v) {
-                    var o = document.createElement('option');
-                    o.value = v;
-                    o.textContent = v + ' шт.';
-                    select.appendChild(o);
-                });
-            }
-            // Опция «Свой вариант».
-            var customOpt = document.createElement('option');
-            customOpt.value = 'custom';
-            customOpt.textContent = 'Свой вариант';
-            select.appendChild(customOpt);
-
-            row.appendChild(select);
+            // Текущее значение: пресет или «свой вариант».
+            var initialVal = self.state[comp.id].work_quantities[workIdStr];
+            var selectedQty = 'custom';
+            (presets || []).forEach(function (v) {
+                if (parseInt(v, 10) === initialVal) {
+                    selectedQty = String(v);
+                }
+            });
 
             // Поле ручного ввода (скрыто, если выбран пресет).
             var inputWrap = document.createElement('div');
             inputWrap.className = 'wc-quantity-input-wrap';
-            inputWrap.style.display = 'none';
+            inputWrap.style.display = selectedQty === 'custom' ? 'block' : 'none';
             inputWrap.style.marginTop = '0.4rem';
 
             var input = document.createElement('input');
             input.type = 'number';
             input.min = 1;
             input.step = 1;
-            input.value = self.state[comp.id].work_quantities[workIdStr];
+            input.value = initialVal;
             inputWrap.appendChild(input);
-            row.appendChild(inputWrap);
 
-            // Если пресетов нет — сразу показываем поле ручного ввода.
-            if (!presets.length) {
-                select.value = 'custom';
-                inputWrap.style.display = 'block';
-            } else {
-                // Если текущее значение совпадает с пресетом — выбираем его.
-                var initialVal = self.state[comp.id].work_quantities[workIdStr];
-                var matched = false;
-                Array.from(select.options).forEach(function (o) {
-                    if (o.value !== 'custom' && parseInt(o.value, 10) === initialVal) {
-                        select.value = o.value;
-                        matched = true;
+            // Кастомный выпадающий список.
+            var qtyWidget = self._buildDropdown(
+                qtyOptions,
+                selectedQty,
+                function (value) {
+                    if (value === 'custom') {
+                        // Показываем поле ручного ввода и подставляем текущее значение.
+                        inputWrap.style.display = 'block';
+                        input.value = self.state[comp.id].work_quantities[workIdStr];
+                    } else {
+                        // Выбран пресет — скрываем поле, пишем в state.
+                        inputWrap.style.display = 'none';
+                        self.state[comp.id].work_quantities[workIdStr] = parseInt(value, 10);
                     }
-                });
-                // Не нашли в пресетах — переключаемся на «Свой вариант».
-                if (!matched) {
-                    select.value = 'custom';
-                    inputWrap.style.display = 'block';
-                    input.value = initialVal;
+                    self.markDirty();
+                    self.scheduleAutoRecalc();
                 }
-            }
-
-            // ===== Обработчики =====
-            // Смена пресета.
-            select.addEventListener('change', function () {
-                if (select.value === 'custom') {
-                    // Показываем поле ручного ввода и подставляем текущее значение.
-                    inputWrap.style.display = 'block';
-                    input.value = self.state[comp.id].work_quantities[workIdStr];
-                } else {
-                    // Выбран пресет — скрываем поле, пишем в state.
-                    inputWrap.style.display = 'none';
-                    self.state[comp.id].work_quantities[workIdStr] = parseInt(select.value, 10);
-                }
-                self.markDirty();
-                self.scheduleAutoRecalc();
-            });
+            );
+            row.appendChild(qtyWidget.container);
+            row.appendChild(inputWrap);
 
             // Ввод в поле.
             input.addEventListener('input', function () {
@@ -1099,50 +1184,20 @@ var WC = {
         var wrap = document.getElementById('wc-circulation-container');
         wrap.innerHTML = '';
 
-        // === 1. Селект ===
-        var select = document.createElement('select');
-        select.id = 'wc-circulation-select';
-        select.className = 'wc-circulation-select';
-
-        if (presets.length) {
-            presets.forEach(function (v) {
-                var o = document.createElement('option');
-                o.value = v;
-                o.textContent = v + ' шт.';
-                select.appendChild(o);
-            });
-        }
-        // Опция «Свой тираж».
-        var customOpt = document.createElement('option');
-        customOpt.value = 'custom';
-        customOpt.textContent = 'Свой тираж';
-        select.appendChild(customOpt);
-
-        wrap.appendChild(select);
-
-        // Значение по умолчанию.
+        // === 1. Значение по умолчанию и список пресетов ===
         var defaultCirc = calc.default_circulation || minCirc;
+        var hadPresets = presets.length > 0;
         // Если дефолт не входит в список пресетов — добавляем и сортируем.
         if (presets.indexOf(defaultCirc) === -1) {
+            presets = presets.slice();
             presets.push(defaultCirc);
             presets.sort(function (a, b) { return a - b; });
-            select.innerHTML = '';
-            presets.forEach(function (v) {
-                var o = document.createElement('option');
-                o.value = v;
-                o.textContent = v + ' шт.';
-                select.appendChild(o);
-            });
-            var customOpt2 = document.createElement('option');
-            customOpt2.value = 'custom';
-            customOpt2.textContent = 'Свой тираж';
-            select.appendChild(customOpt2);
         }
 
         // === 2. Поле ввода (скрыто, если выбран пресет) ===
         var inputWrap = document.createElement('div');
         inputWrap.id = 'wc-circulation-input-wrap';
-        inputWrap.style.display = presets.length ? 'none' : 'block';
+        inputWrap.style.display = hadPresets ? 'none' : 'block';
         inputWrap.style.marginTop = '0.6rem';
 
         var input = document.createElement('input');
@@ -1163,26 +1218,37 @@ var WC = {
         hint.textContent = 'от ' + minCirc + ' до ' + maxCirc + ' шт., кратно ' + step;
         wrap.appendChild(hint);
 
-        // === 4. Обработчики ===
+        // === 4. Кастомный выпадающий список ===
         var self = this;
-
-        // Смена пресета.
-        select.addEventListener('change', function () {
-            if (select.value === 'custom') {
-                // Показываем поле ручного ввода.
-                inputWrap.style.display = 'block';
-                // Подставляем ТЕКУЩЕЕ значение тиража (то, что было выбрано
-                // в пресете), а не первый пресет из списка. Так при
-                // переключении с пресета 1000 на «Свой тираж» в поле
-                // окажется 1000 — цена не будет сбивать с толку.
-                input.value = self.state.circulation;
-            } else {
-                // Пресет выбран — поле скрываем, значение округляем.
-                inputWrap.style.display = 'none';
-                self.applyCirculationRounding(parseInt(select.value, 10));
-            }
-            self.markDirty();
+        var circOptions = presets.map(function (v) {
+            return { value: String(v), label: v + ' шт.' };
         });
+        circOptions.push({ value: 'custom', label: 'Свой тираж' });
+
+        var circWidget = this._buildDropdown(
+            circOptions,
+            String(defaultCirc),
+            function (value) {
+                if (value === 'custom') {
+                    // Показываем поле ручного ввода.
+                    inputWrap.style.display = 'block';
+                    // Подставляем ТЕКУЩЕЕ значение тиража (то, что было выбрано
+                    // в пресете), а не первый пресет из списка. Так при
+                    // переключении с пресета 1000 на «Свой тираж» в поле
+                    // окажется 1000 — цена не будет сбивать с толку.
+                    input.value = self.state.circulation;
+                } else {
+                    // Пресет выбран — поле скрываем, значение округляем.
+                    inputWrap.style.display = 'none';
+                    self.applyCirculationRounding(parseInt(value, 10));
+                }
+                self.markDirty();
+                self.scheduleAutoRecalc();
+            },
+            // Тираж стоит у нижнего края карточки — список открываем вверх.
+            { className: 'wc-dropdown-up' }
+        );
+        wrap.insertBefore(circWidget.container, inputWrap);
 
         // Ввод в поле тиража.
         // ВАЖНО: state.circulation обновляем сразу — чтобы debounce-пересчёт
@@ -1223,9 +1289,7 @@ var WC = {
             }
         });
 
-        // Ставим значение по умолчанию в селект.
-        select.value = defaultCirc;
-        // И применяем округление (записывает корректное значение в state).
+        // Применяем округление (записывает корректное значение в state).
         this.applyCirculationRounding(defaultCirc);
     },
 
