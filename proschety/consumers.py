@@ -11,6 +11,14 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 class ProschetyConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
+        # Анонимных не пускаем: в событиях — данные просчётов.
+        # Проверка та же, что в OrdersConsumer и WebOrdersConsumer.
+        user = self.scope.get('user')
+        if not user or not user.is_authenticated:
+            # close() без accept() — соединение отклоняется сразу.
+            await self.close()
+            return
+
         # Добавляем соединение в группу.
         await self.channel_layer.group_add('proschety_list', self.channel_name)
         await self.accept()

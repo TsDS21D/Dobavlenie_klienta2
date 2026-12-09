@@ -77,6 +77,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Шлюз доступа к ИС: всё, что не в белом списке, требует входа.
+    'clickcounter.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'proschety.middleware.CurrentUserMiddleware',
@@ -167,6 +169,19 @@ BUKVA_ALLOWED_IPS = [
     ip.strip() for ip in os.environ.get('BUKVA_ALLOWED_IPS', '').split(',')
     if ip.strip()
 ]
+
+# ===== ШЛЮЗ ДОСТУПА К ИС =====
+# По умолчанию всё, чего нет в белом списке middleware
+# (clickcounter/middleware.py), требует входа в систему.
+# Аварийный выключатель: LOGIN_REQUIRED=0 в .env отключает шлюз целиком.
+LOGIN_REQUIRED = os.environ.get('LOGIN_REQUIRED', '1').strip().lower() not in (
+    '0', 'false', 'no', 'off',
+)
+
+# IP, с которых разрешён анонимный доступ к веб-калькулятору:
+# это сервер сайта bukva-a.ru, запросы приходят через web-calc-proxy.php.
+# По умолчанию — тот же список, что и для API сайта.
+WEB_CALC_EMBED_IPS = BUKVA_ALLOWED_IPS
 
 
 # ===== ВАЛИДАЦИЯ ПАРОЛЕЙ =====
