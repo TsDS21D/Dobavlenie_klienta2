@@ -629,7 +629,44 @@ class WebCalculatorCirculationPreset(models.Model):
 
 
 # ============================================================================
-# МОДЕЛЬ 6: ДОСТУПНАЯ БУМАГА КОМПОНЕНТА
+# МОДЕЛЬ 6: КАТЕГОРИЯ БУМАГ ВЕБ-КАЛЬКУЛЯТОРА
+# ============================================================================
+
+class WebCalculatorPaperCategory(models.Model):
+    """
+    Категория бумаг для выпадающего списка веб-калькулятора.
+
+    Это СВОЙ справочник, не связанный с деревом категорий склада
+    (sklad.Category): у калькулятора клиентские группы бумаг
+    («Мелованная», «Офсетная», «Дизайнерская» и т.д.).
+
+    Категории общие для всех веб-калькуляторов. Бумага привязывается
+    к категории в WebCalculatorComponentPaper; если категория не задана,
+    бумага попадает в группу «Без категории».
+    """
+
+    name = models.CharField(
+        verbose_name='Название категории',
+        max_length=200,
+    )
+
+    order = models.PositiveIntegerField(
+        verbose_name='Порядок',
+        default=0,
+        help_text='Чем меньше число, тем выше категория в списке',
+    )
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = 'Категория бумаг веб-калькулятора'
+        verbose_name_plural = 'Категории бумаг веб-калькуляторов'
+
+    def __str__(self):
+        return self.name
+
+
+# ============================================================================
+# МОДЕЛЬ 7: ДОСТУПНАЯ БУМАГА КОМПОНЕНТА
 # ============================================================================
 
 class WebCalculatorComponentPaper(models.Model):
@@ -653,6 +690,18 @@ class WebCalculatorComponentPaper(models.Model):
         on_delete=models.CASCADE,
         related_name='papers',                       # comp.papers.all()
         help_text='Компонент, к которому относится бумага',
+    )
+
+    # Категория для выпадающего списка (свой справочник калькуляторов).
+    # Пусто — бумага попадёт в группу «Без категории».
+    category = models.ForeignKey(
+        WebCalculatorPaperCategory,
+        verbose_name='Категория',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='papers',
+        help_text='Группа в выпадающем списке; пусто — «Без категории»',
     )
 
     # Ссылка на материал из склада.

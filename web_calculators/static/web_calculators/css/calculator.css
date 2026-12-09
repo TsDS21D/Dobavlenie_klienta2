@@ -161,11 +161,6 @@ body {
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Неподходящая бумага при включённой ламинации — светлее обычной. */
-.wc-field select option:disabled {
-    color: #bdbdbd;
-}
-
 .wc-field input:focus,
 .wc-field select:focus {
     outline: none;
@@ -176,6 +171,146 @@ body {
 .wc-field.wc-has-error input,
 .wc-field.wc-has-error select {
     border-color: #cf6b66;
+}
+
+/* ===== КАСТОМНЫЙ ДРОПДАУН БУМАГИ ===== */
+/*
+   Сделан по мотивам списка бумаги на /proschety/, но:
+     • категории свои, из справочника веб-калькуляторов;
+     • без цен за лист (клиентский калькулятор);
+     • меню в два раза шире (от 360 px), чтобы название бумаги
+       помещалось в одну строку.
+*/
+
+.wc-paper-select {
+    position: relative;
+    width: 100%;
+}
+
+.wc-paper-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.2rem 0.4rem;
+    border: 2px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fff;
+    color: #333;
+    font-family: inherit;
+    font-size: 1.1rem;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.wc-paper-trigger:focus,
+.wc-paper-select.is-open .wc-paper-trigger {
+    outline: none;
+    border-color: #0B8661;
+    box-shadow: 0 0 0 2px rgba(11, 134, 97, 0.15);
+}
+
+.wc-paper-trigger-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wc-paper-arrow {
+    flex: 0 0 auto;
+    font-size: 0.8rem;
+    color: #888;
+}
+
+.wc-paper-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    width: 100%;
+    min-width: 360px;
+    min-width: min(360px, 90vw);
+    max-width: calc(100vw - 2rem);
+    max-height: 320px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #0B8661;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+    z-index: 60;
+}
+
+.wc-paper-select.is-open .wc-paper-menu {
+    display: block;
+}
+
+.wc-paper-group-title {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.45rem 0.6rem;
+    background: #fafafa;
+    border-top: 1px solid #eeeeee;
+    border-bottom: 1px solid #eeeeee;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #888;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.1s ease, color 0.1s ease;
+}
+
+.wc-paper-group-title:hover {
+    background: #f3faf6;
+    color: #0B8661;
+}
+
+.wc-paper-group-title .toggle-icon {
+    display: inline-block;
+    width: 14px;
+    font-size: 0.6rem;
+    color: #999;
+    text-align: center;
+}
+
+.wc-paper-item {
+    padding: 0.5rem 0.7rem 0.5rem 1.7rem;
+    font-size: 0.98rem;
+    color: #333;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.1s ease, color 0.1s ease;
+}
+
+.wc-paper-item:hover {
+    background: #eaf6ef;
+    color: #0B8661;
+}
+
+.wc-paper-item.is-selected {
+    background: #e3f4ea;
+    color: #0B8661;
+    font-weight: 600;
+}
+
+/* Неподходящая бумага при включённой ламинации. */
+.wc-paper-item.is-disabled {
+    color: #bdbdbd;
+    cursor: not-allowed;
+}
+
+.wc-paper-item.is-disabled:hover {
+    background: transparent;
+    color: #bdbdbd;
 }
 
 /* Подсказка под полем (диапазон, ошибки). */

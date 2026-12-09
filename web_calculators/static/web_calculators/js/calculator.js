@@ -451,7 +451,11 @@ var WC = {
     },
 
     /**
-     * Блок бумаги (выпадающий список).
+     * Блок бумаги: кастомный выпадающий список с категориями.
+     * Сделан по мотивам списка бумаги на /proschety/, но:
+     *   • категории свои, из WebCalculatorPaperCategory;
+     *   • без цен за лист (клиентский калькулятор);
+     *   • меню в два раза шире, чем в просчётах.
      */
     buildPaperBlock: function (comp) {
         var field = document.createElement('div');
@@ -461,26 +465,209 @@ var WC = {
         label.textContent = 'Бумага';
         field.appendChild(label);
 
-        var select = document.createElement('select');
-        comp.papers.forEach(p => {
-            var o = document.createElement('option');
-            o.value = p.id;
-            o.textContent = p.name;   // здесь уже клиентское название, если задано
-            select.appendChild(o);
-        });
-        select.value = this.state[comp.id].paper_id;
-        select.addEventListener('change', () => {
-            this.state[comp.id].paper_id = parseInt(select.value, 10);
-            this.markDirty();
-        });
-        field.appendChild(select);
+        var widget = this._buildPaperWidget(comp);
+        field.appendChild(widget.container);
 
-        // Запоминаем ссылки на поле и селект: их использует
-        // syncPaperForLamination при включении/выключении ламинации.
+        // Ссылки для syncPaperForLamination и подсказки.
         comp._paperField = field;
-        comp._paperSelect = select;
+        comp._paperWidget = widget;
 
         return field;
+    },
+
+    /**
+     * Строит кастомный дропдаун бумаги.
+     * Возвращает объект с элементами и методом setValue(id).
+     */
+    _buildPaperWidget: function (comp) {
+        var self = this;
+        var container = document.createElement('div');
+        container.className = 'wc-paper-select';
+
+        var trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'wc-paper-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        var triggerText = document.createElement('span');
+        triggerText.className = 'wc-paper-trigger-text';
+
+        var arrow = document.createElement('span');
+        arrow.className = 'wc-paper-arrow';
+        arrow.textContent = '▼';
+
+        trigger.appendChild(triggerText);
+        trigger.appendChild(arrow);
+        container.appendChild(trigger);
+
+        var menu = document.createElement('div');
+        menu.className = 'wc-paper-menu';
+        menu.setAttribute('role', 'listbox');
+        container.appendChild(menu);
+
+        var items = {};        // paperId -> DOM-элемент
+        var groups = [];       // { id, titleEl, itemsEl, iconEl }
+        var currentGroupId = null;
+        var groupNode = null;
+
+        // Плоские группы: API уже отдаёт бумаги в нужном порядке,
+        // поэтому просто идём по списку и начинаем новую группу
+        // при смене category_id.
+        comp.papers.forEach(function (p) {
+            var gid = (p.category_id === null || p.category_id === undefined)
+                ? '__none__'
+                : String(p.category_id);
+
+            if (gid !== currentGroupId) {
+                var group = document.createElement('div');
+                group.className = 'wc-paper-group';
+
+                var title = document.createElement('div');
+                title.className = 'wc-paper-group-title';
+
+                var icon = document.createElement('span');
+                icon.className = 'toggle-icon';
+                icon.textContent = '▶';
+
+                var titleText = document.createElement('span');
+                titleText.textContent = p.category_name || 'Без категории';
+
+                title.appendChild(icon);
+                title.appendChild(titleText);
+
+                var itemsBox = document.createElement('div');
+                itemsBox.className = 'wc-paper-group-items';
+                itemsBox.style.display = 'none';
+
+                group.appendChild(title);
+                group.appendChild(itemsBox);
+                menu.appendChild(group);
+
+                groupNode = { id: gid, titleEl: title, itemsEl: itemsBox, iconEl: icon };
+                groups.push(groupNode);
+                currentGroupId = gid;
+
+                title.addEventListener('click', function () {
+                    var expanded = this.classList.contains('expanded');
+                    var box = this.nextElementSibling;
+                    var ic = this.querySelector('.toggle-icon');
+                    if (expanded) {
+                        this.classList.remove('expanded');
+                        box.style.display = 'none';
+                        ic.textContent = '▶';
+                    } else {
+                        this.classList.add('expanded');
+                        box.style.display = 'block';
+                        ic.textContent = '▼';
+                    }
+                });
+            }
+
+            var item = document.createElement('div');
+            item.className = 'wc-paper-item';
+            item.setAttribute('role', 'option');
+            item.dataset.paperId = p.id;
+            item.title = p.name;
+            item.textContent = p.name;
+
+            item.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (item.classList.contains('is-disabled')) return;
+
+                var st = self.state[comp.id];
+                st.paper_id = p.id;
+                widget.setValue(p.id);
+                self._closePaperMenu(widget);
+                self.markDirty();
+                self.scheduleAutoRecalc();
+            });
+
+            groupNode.itemsEl.appendChild(item);
+            items[String(p.id)] = item;
+        });
+
+        // Начальное значение — из state (default_paper или первая бумага).
+        var widget = {
+            container: container,
+            trigger: trigger,
+            triggerText: triggerText,
+            menu: menu,
+            items: items,
+            groups: groups,
+            value: null,
+
+            setValue: function (paperId) {
+                var pid = String(paperId);
+                var paper = null;
+                comp.papers.forEach(function (p) {
+                    if (String(p.id) === pid) paper = p;
+                });
+                if (!paper) return;
+
+                this.value = paper.id;
+                triggerText.textContent = paper.name;
+                triggerText.title = paper.name;
+
+                Object.keys(items).forEach(function (key) {
+                    items[key].classList.toggle('is-selected', key === pid);
+                    items[key].setAttribute('aria-selected', key === pid ? 'true' : 'false');
+                });
+
+                // Раскрываем группу с выбранной бумагой.
+                var gid = (paper.category_id === null || paper.category_id === undefined)
+                    ? '__none__'
+                    : String(paper.category_id);
+                groups.forEach(function (g) {
+                    var expand = g.id === gid;
+                    g.titleEl.classList.toggle('expanded', expand);
+                    g.itemsEl.style.display = expand ? 'block' : 'none';
+                    g.iconEl.textContent = expand ? '▼' : '▶';
+                });
+            }
+        };
+
+        // Открытие/закрытие меню.
+        trigger.addEventListener('click', function (e) {
+            e.stopPropagation();
+            self._togglePaperMenu(widget);
+        });
+
+        // Escape закрывает меню.
+        container.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                self._closePaperMenu(widget);
+                trigger.focus();
+            }
+        });
+
+        // Клик мимо — закрыть.
+        document.addEventListener('click', function (e) {
+            if (!container.contains(e.target)) {
+                self._closePaperMenu(widget);
+            }
+        });
+
+        widget.setValue(this.state[comp.id].paper_id);
+        return widget;
+    },
+
+    _togglePaperMenu: function (widget) {
+        if (!widget) return;
+        if (widget.menu.classList.contains('is-open')) {
+            this._closePaperMenu(widget);
+        } else {
+            widget.menu.classList.add('is-open');
+            widget.container.classList.add('is-open');
+            widget.trigger.setAttribute('aria-expanded', 'true');
+        }
+    },
+
+    _closePaperMenu: function (widget) {
+        if (!widget) return;
+        widget.menu.classList.remove('is-open');
+        widget.container.classList.remove('is-open');
+        widget.trigger.setAttribute('aria-expanded', 'false');
     },
 
     /**
@@ -590,16 +777,19 @@ var WC = {
      */
     syncPaperForLamination: function (comp) {
         var st = this.state[comp.id];
-        var select = comp._paperSelect;
-        if (!select) return;
+        var widget = comp._paperWidget;
+        if (!widget) return;
 
         var enabled = !!st.lamination_enabled;
 
         // 1. Неподходящие бумаги недоступны, пока включена ламинация.
-        for (var i = 0; i < select.options.length; i++) {
-            var paper = comp.papers[i];
-            select.options[i].disabled = enabled && paper && !paper.allow_lamination;
-        }
+        comp.papers.forEach(function (paper) {
+            var item = widget.items[String(paper.id)];
+            if (!item) return;
+            var disabled = enabled && !paper.allow_lamination;
+            item.classList.toggle('is-disabled', disabled);
+            item.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+        });
 
         if (!enabled) return;
 
@@ -632,7 +822,7 @@ var WC = {
 
         // 4. Переключаем бумагу, показываем подсказку и пересчитываем цену.
         st.paper_id = target.id;
-        select.value = String(target.id);
+        widget.setValue(target.id);
         this.flashFieldHint(
             comp._paperField,
             'Бумага автоматически изменена на подходящую для ламинации'

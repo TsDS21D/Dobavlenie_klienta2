@@ -125,8 +125,18 @@ def get_options(calculator):
         # компоненте. По этому флагу калькулятор отключает неподходящие
         # бумаги, когда клиент включает ламинацию.
         paper_links = list(
-            comp.papers.all().select_related('material').order_by('order', 'id')
+            comp.papers.all().select_related('material', 'category').order_by('order', 'id')
         )
+        # Сортировка для выпадающего списка: сначала по порядку категории,
+        # затем по порядку бумаги внутри категории. Бумаги без категории —
+        # в конце, в группе «Без категории».
+        paper_links.sort(key=lambda cp: (
+            cp.category is None,
+            cp.category.order if cp.category else 0,
+            cp.category.id if cp.category else 0,
+            cp.order,
+            cp.id,
+        ))
         papers = []
         has_lamination_paper = False
         for cp in paper_links:
@@ -134,6 +144,8 @@ def get_options(calculator):
                 'id': cp.material.id,
                 'name': cp.customer_name or cp.material.name,
                 'allow_lamination': cp.allow_lamination,
+                'category_id': cp.category_id,
+                'category_name': cp.category.name if cp.category else '',
             })
             if cp.allow_lamination:
                 has_lamination_paper = True

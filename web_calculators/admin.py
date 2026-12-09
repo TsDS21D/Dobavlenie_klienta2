@@ -30,6 +30,7 @@ from .models import (
     WebCalculatorComponentFilm,
     WebCalculatorComponentPaper,
     WebCalculatorComponentWork,
+    WebCalculatorPaperCategory,
     WebCalculatorQuantityPreset,
     WebCalculatorSizePreset,
 )
@@ -78,7 +79,7 @@ class WebCalculatorComponentPaperInline(NestedTabularInline):
     """
     model = WebCalculatorComponentPaper
     extra = 1
-    fields = ('order', 'material', 'customer_name', 'allow_lamination')
+    fields = ('order', 'category', 'material', 'customer_name', 'allow_lamination')
     ordering = ('order', 'id')
     autocomplete_fields = ('material',)
     verbose_name = 'Доступная бумага'
@@ -333,10 +334,18 @@ class WebCalculatorCirculationPresetAdmin(admin.ModelAdmin):
     search_fields = ('calculator__name', 'calculator__slug')
     autocomplete_fields = ('calculator',)
 
+@admin.register(WebCalculatorPaperCategory)
+class WebCalculatorPaperCategoryAdmin(admin.ModelAdmin):
+    """Справочник категорий бумаг для выпадающего списка веб-калькуляторов."""
+    list_display = ('id', 'name', 'order')
+    list_editable = ('order',)
+    search_fields = ('name',)
+
+
 @admin.register(WebCalculatorComponentPaper)
 class WebCalculatorComponentPaperAdmin(admin.ModelAdmin):
     """Отдельная админка доступных бумаг — для поиска."""
-    list_display = ('id', 'component', 'material', 'customer_name', 'allow_lamination', 'order')
+    list_display = ('id', 'component', 'category', 'material', 'customer_name', 'allow_lamination', 'order')
     list_filter = ('component__calculator',)
     search_fields = ('component__name', 'component__calculator__name', 'material__name', 'customer_name')
     autocomplete_fields = ('component', 'material')
