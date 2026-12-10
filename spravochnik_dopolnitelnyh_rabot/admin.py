@@ -8,7 +8,7 @@ admin.py для приложения spravochnik_dopolnitelnyh_rabot.
 
 from django.contrib import admin
 from django import forms
-from .models import Work, WorkPrice, WorkCirculationPrice
+from .models import Work, WorkPrice, WorkCirculationPrice, WorkQuantityPrice
 from .utils import calculate_price_for_work, calculate_price_for_work_by_circulation
 
 
@@ -168,4 +168,14 @@ class WorkCirculationPriceAdmin(admin.ModelAdmin):
     list_filter = ['work', 'created_at']
     search_fields = ['work__name']
     ordering = ['work', 'circulation']
+    autocomplete_fields = ['work']
+
+
+@admin.register(WorkQuantityPrice)
+class WorkQuantityPriceAdmin(admin.ModelAdmin):
+    """Админка для WorkQuantityPrice (цены по количеству, формула 8)."""
+    list_display = ['work', 'quantity', 'price', 'created_at']
+    list_filter = ['work', 'created_at']
+    search_fields = ['work__name']
+    ordering = ['work', 'quantity']
     autocomplete_fields = ['work']

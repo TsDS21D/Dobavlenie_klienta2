@@ -25,8 +25,8 @@
 
 # Импорт базовых классов Django для определения моделей
 from django.db import models
-# Импорт агрегатной функции Sum для суммирования значений в QuerySet
-from django.db.models import Sum
+# Импорт базового класса «объект не найден» (для связанных объектов)
+from django.core.exceptions import ObjectDoesNotExist
 # Импорт валидатора минимального значения (для положительных чисел)
 from django.core.validators import MinValueValidator
 # Импорт Decimal для точных финансовых расчётов (избегаем ошибок float)
@@ -37,7 +37,7 @@ import math
 # Импорт модели Work из справочника дополнительных работ (для связи дополнительной работы с шаблоном)
 from spravochnik_dopolnitelnyh_rabot.models import Work
 # Импорт утилит расчёта для дополнительных работ (интерполяция по листам и по тиражу)
-from spravochnik_dopolnitelnyh_rabot.utils import calculate_price_for_work, calculate_price_for_work_by_circulation
+from spravochnik_dopolnitelnyh_rabot.utils import calculate_price_for_work, calculate_price_for_work_by_circulation, calculate_price_for_work_by_quantity
 # Импорт модели вычислений листов (чтобы получать количество листов для печатного компонента)
 from vichisliniya_listov.models import VichisliniyaListovModel
 
@@ -267,28 +267,69 @@ class Proschet(models.Model):
     @property
     def total_price(self):
         """
-        Общая стоимость просчёта (вычисляемое поле, не хранится в базе).
+        Общая стоимость просчёта по АКТИВНЫМ позициям (вычисляемое поле).
+
         Суммирует:
-        - стоимость печати всех компонентов (уже включает стоимость бумаги)
-        - стоимость всех дополнительных работ всех компонентов
-        - стоимость ламинации (если включена) для всех компонентов
+        - стоимость печати неудалённых компонентов (включает стоимость бумаги);
+        - стоимость неудалённых дополнительных работ;
+        - стоимость ламинации (если включена).
+
+        Всё пересчитывается В ПАМЯТИ (в БД ничего не пишется) — ровно так же,
+        как это делает экран просчёта и создание заказа. Причины:
+        • у части старых работ сохранённый total_price остался нулевым
+          (работа добавлялась до появления принтера и бумаги);
+        • сохранённая стоимость компонента может отставать от текущего
+          справочника цен печати.
+        Если считать по сохранённым значениям, админка, логи и сравнение
+        цены товара показывали бы не ту сумму, что видит менеджер.
         """
+        # Импорт внутри метода — чтобы не тянуть multipage-модель на старте.
+        from vichisliniya_listov.multipage_models import VichisliniyaMultipageModel
+
         components_total = Decimal('0.00')
-        # Перебираем все печатные компоненты, связанные с этим просчётом
-        for component in self.print_components.all():
-            # 1. Стоимость печати компонента (уже включает стоимость бумаги)
-            components_total += component.total_circulation_price
+        circulation = self.circulation or 0
 
-            # 2. Суммируем дополнительные работы этого компонента
-            works_total = component.additional_works.aggregate(
-                total=Sum('total_price')
-            )['total'] or Decimal('0.00')
-            components_total += works_total
+        # Только неудалённые печатные компоненты.
+        for component in self.print_components.filter(is_deleted=False):
+            sheet_count = component.get_sheet_count()
 
-            # 3. Добавляем стоимость ламинации, если она есть и включена
-            # hasattr проверяет, существует ли связанный объект lamination
+            # 1. Стоимость печати компонента — пересчитываем в памяти.
+            #    Цена за лист берётся из текущего справочника цен печати,
+            #    как в PrintComponent.recalculate_price().
+            if component.printer and sheet_count > 0:
+                try:
+                    component.price_per_sheet = component.calculate_price_for_printer_and_copies(
+                        component.printer, sheet_count, component.print_type
+                    )
+                except Exception:
+                    pass
+            # refresh_total_price() только считает и присваивает поля,
+            # в БД не сохраняет.
+            component.refresh_total_price()
+            components_total += component.total_circulation_price or Decimal('0.00')
+
+            # 2. Дополнительные работы: пересчитываем в памяти и суммируем.
+            # Резы берём так же, как экран просчёта: у активного
+            # многостраничного режима резки нет.
+            cuts_count = 0
+            multipage = VichisliniyaMultipageModel.objects.filter(
+                print_component=component
+            ).first()
+            if not (multipage is not None and multipage.is_active):
+                try:
+                    cuts_count = component.vichisliniya_listov_data.vichisliniya_listov_cuts_count
+                except ObjectDoesNotExist:
+                    cuts_count = 0
+
+            for work in component.additional_works.filter(is_deleted=False):
+                work.recalculate_price(sheet_count, cuts_count, circulation)
+                components_total += work.total_price or Decimal('0.00')
+
+            # 3. Стоимость ламинации, если она включена — тоже в памяти.
+            # hasattr проверяет, существует ли связанный объект lamination.
             if hasattr(component, 'lamination') and component.lamination.is_enabled:
-                components_total += component.lamination.total_price
+                component.lamination.recalculate_price(sheet_count)
+                components_total += component.lamination.total_price or Decimal('0.00')
 
         return components_total
 
@@ -869,7 +910,7 @@ class AdditionalWork(models.Model):
         blank=True,
         help_text='Ссылка на запись в справочнике дополнительных работ (если работа была добавлена из справочника)'
     )
-    # Тип формулы расчёта (1–6)
+    # Тип формулы расчёта (1–8)
     formula_type = models.PositiveSmallIntegerField(
         choices=Work.FORMULA_CHOICES,
         default=1,
@@ -897,15 +938,23 @@ class AdditionalWork(models.Model):
     def __str__(self):
         return f"{self.number}: {self.title} (для компонента {self.print_component.number})"
 
-    # ----- ВСПОМОГАТЕЛЬНЫЙ МЕТОД: вычисление эффективной цены за единицу с учётом интерполяции -----
-    def _get_effective_price(self, sheet_count=None, circulation=None):
+    # ----- ВСПОМОГАТЕЛЬНЫЙ МЕТОД: вычисление эффективной цены с учётом интерполяции -----
+    def _get_effective_price(self, sheet_count=None, circulation=None, quantity=None):
         """
-        Возвращает цену за единицу работы с учётом интерполяции по количеству листов или тиражу.
-        Если работа не связана со справочником, возвращает self.price.
+        Возвращает цену работы с учётом интерполяции:
+        - формулы 2 и 3 — цена за единицу по тиражу;
+        - формула 8     — стоимость всего объёма по количеству единиц работы;
+        - остальные     — цена за единицу по количеству листов.
+        Если работа не связана со справочником, возвращает self.price
+        (для формулы 8 — 0, потому что опорных точек в этом случае нет).
         """
         if not self.work:
+            # Формула 8 берёт цену только из опорных точек справочника,
+            # поэтому у работы без ссылки на справочник точек нет — ноль.
+            if self.formula_type == 8:
+                return Decimal('0')
             return self.price
-        # Для формул 2 и 3 интерполяция по тиражу, иначе – по листам
+        # Для формул 2 и 3 интерполяция по тиражу
         if self.formula_type in [2, 3]:
             if circulation is None:
                 if self.print_component and self.print_component.proschet:
@@ -916,6 +965,15 @@ class AdditionalWork(models.Model):
                 cost = calculate_price_for_work_by_circulation(self.work, circulation)
             except Exception as e:
                 print(f"⚠️ Ошибка при вычислении себестоимости по тиражу для работы {self.id}: {e}")
+                cost = Decimal('0')
+        # Для формулы 8 интерполяция по количеству единиц работы
+        elif self.formula_type == 8:
+            if quantity is None:
+                quantity = self.quantity if self.quantity else 1
+            try:
+                cost = calculate_price_for_work_by_quantity(self.work, quantity)
+            except Exception as e:
+                print(f"⚠️ Ошибка при вычислении себестоимости по количеству для работы {self.id}: {e}")
                 cost = Decimal('0')
         else:
             if sheet_count is None:
@@ -951,6 +1009,8 @@ class AdditionalWork(models.Model):
         # Получаем effective_price в зависимости от типа формулы
         if self.formula_type == 3:
             effective_price = self._get_effective_price(circulation=circulation)
+        elif self.formula_type == 8:
+            effective_price = self._get_effective_price(quantity=qty)
         else:
             effective_price = self._get_effective_price(sheet_count=sheet_count)
         # Вычисление общей стоимости в зависимости от типа формулы
@@ -995,6 +1055,19 @@ class AdditionalWork(models.Model):
             #
             # Формула: total = effective_price × sheet_count × qty
             total = effective_price * sheet_count * qty
+        elif self.formula_type == 8:
+            # ===== ФОРМУЛА 8: «Цена за объём (интерполяция по количеству)» =====
+            # Альтернатива формуле 1: стоимость берётся не одной цифрой,
+            # а интерполируется по опорным точкам WorkQuantityPrice в зависимости
+            # от количества единиц работы (то самое поле quantity, которое
+            # редактируется двойным кликом на /proschety/).
+            #
+            # В опорных точках лежит стоимость ВСЕГО объёма, поэтому итог —
+            # уже готовое значение: умножать его на qty не нужно.
+            # Формула: total = интерполированная_стоимость_объёма(qty).
+            # Нет опорных точек — стоимость 0 (правило формулы 8, см.
+            # calculate_price_for_work_by_quantity).
+            total = effective_price
         else:
             total = self.price * qty
         self.total_price = total.quantize(Decimal('0.01'))
@@ -1091,12 +1164,23 @@ class AdditionalWork(models.Model):
                     cost = calculate_price_for_work_by_circulation(self.work, circulation)
                 except Exception:
                     cost = self.cost
+            elif self.formula_type == 8:
+                # Формула 8: в точках — стоимость всего объёма,
+                # поэтому себестоимость итога равна интерполированному значению.
+                try:
+                    cost = calculate_price_for_work_by_quantity(self.work, qty) if self.work else Decimal('0')
+                except Exception:
+                    cost = self.cost
             else:
                 try:
                     cost = calculate_price_for_work(self.work, sheet_count)
                 except Exception:
                     cost = self.cost
-            effective_price = self._get_effective_price(sheet_count=sheet_count, circulation=circulation)
+            effective_price = self._get_effective_price(
+                sheet_count=sheet_count,
+                circulation=circulation,
+                quantity=qty,
+            )
             if self.formula_type == 2:
                 total_cost = cost * circulation * qty
             elif self.formula_type == 3:
@@ -1134,6 +1218,10 @@ class AdditionalWork(models.Model):
                 # он уже посчитан в AdditionalWork.save() и лежит в БД.
                 # Ниже присваиваем total_price = self.total_price.
                 total_cost = cost * sheet_count * qty
+            elif self.formula_type == 8:
+                # Формула 8: cost — уже стоимость всего объёма,
+                # умножать на количество не нужно.
+                total_cost = cost
             else:
                 total_cost = cost * qty
             total_cost = total_cost.quantize(Decimal('0.01'))

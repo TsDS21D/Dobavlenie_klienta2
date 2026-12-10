@@ -9,7 +9,7 @@ signals.py для приложения spravochnik_dopolnitelnyh_rabot.
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 
-from .models import Work, WorkPrice, WorkCirculationPrice
+from .models import Work, WorkPrice, WorkCirculationPrice, WorkQuantityPrice
 from calculator.models_list_proschet import AdditionalWork
 
 
@@ -84,6 +84,24 @@ def update_related_additional_works_on_circulation_price_change(sender, instance
     Сигнал, вызываемый после сохранения или удаления опорной точки цены по тиражу.
     Пересохраняет все дополнительные работы, связанные с Work, к которому относится эта точка,
     чтобы пересчитать их total_price (так как изменилась effective_price для формул, зависящих от тиража).
+    """
+    work = instance.work
+    related_works = AdditionalWork.objects.filter(work=work)
+    if not related_works.exists():
+        return
+    for aw in related_works:
+        aw.save()
+
+
+@receiver(post_save, sender=WorkQuantityPrice)
+@receiver(post_delete, sender=WorkQuantityPrice)
+def update_related_additional_works_on_quantity_price_change(sender, instance, **kwargs):
+    """
+    Сигнал, вызываемый после сохранения или удаления опорной точки цены
+    по количеству (WorkQuantityPrice, формула 8).
+    Пересохраняет все дополнительные работы, связанные с Work, к которому
+    относится эта точка: у работ с формулой 8 изменилась стоимость объёма,
+    и total_price должен быть пересчитан.
     """
     work = instance.work
     related_works = AdditionalWork.objects.filter(work=work)

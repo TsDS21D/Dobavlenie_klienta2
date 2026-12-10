@@ -8,7 +8,7 @@ forms.py для приложения spravochnik_dopolnitelnyh_rabot.
 """
 
 from django import forms
-from .models import Work, WorkPrice, WorkCirculationPrice
+from .models import Work, WorkPrice, WorkCirculationPrice, WorkQuantityPrice
 
 
 class WorkForm(forms.ModelForm):
@@ -255,5 +255,63 @@ class WorkCirculationPriceForm(forms.ModelForm):
             if existing.exists():
                 raise forms.ValidationError(
                     f"Цена для работы '{work.name}' с тиражом {circulation} уже существует."
+                )
+        return cleaned_data
+
+
+class WorkQuantityPriceForm(forms.ModelForm):
+    """Форма для создания новой опорной точки цены по количеству (формула 8)."""
+    work = forms.ModelChoiceField(
+        queryset=Work.objects.all().order_by('name'),
+        label='Работа',
+        help_text='Выберите работу, для которой устанавливается цена',
+        widget=forms.Select(attrs={
+            'class': 'form-control',
+            'id': 'work-quantity-price-work',
+        }),
+        empty_label="-- Выберите работу --",
+    )
+
+    quantity = forms.IntegerField(
+        label='Количество',
+        help_text='Количество единиц работы для опорной точки',
+        min_value=1,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'id': 'work-quantity-price-quantity',
+            'placeholder': 'Например: 1, 10, 100',
+        }),
+    )
+
+    price = forms.DecimalField(
+        label='Цена за объём (руб.)',
+        help_text='Стоимость всего объёма БЕЗ наценки: наценка начисляется сверху',
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'id': 'work-quantity-price-price',
+            'placeholder': 'Например: 50.00',
+            'step': '0.01',
+        }),
+    )
+
+    class Meta:
+        model = WorkQuantityPrice
+        fields = ['work', 'quantity', 'price']
+
+    def clean(self):
+        cleaned_data = super().clean()
+        work = cleaned_data.get('work')
+        quantity = cleaned_data.get('quantity')
+
+        if work and quantity is not None:
+            existing = WorkQuantityPrice.objects.filter(work=work, quantity=quantity)
+            if self.instance and self.instance.pk:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise forms.ValidationError(
+                    f"Цена для работы '{work.name}' с количеством {quantity} уже существует."
                 )
         return cleaned_data

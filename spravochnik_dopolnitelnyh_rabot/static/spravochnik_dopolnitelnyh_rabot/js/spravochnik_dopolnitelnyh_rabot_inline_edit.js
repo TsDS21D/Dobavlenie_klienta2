@@ -192,7 +192,9 @@ Inline-редактирование для справочника дополни
             }
         } else if (fieldType === 'formula_type') {
             const num = parseInt(newValue, 10);
-            if (isNaN(num) || num < 1 || num > 6) {
+            // Верхняя граница должна совпадать со списком Work.FORMULA_CHOICES
+            // (spravochnik_dopolnitelnyh_rabot/models.py). Формулы 1–8.
+            if (isNaN(num) || num < 1 || num > 8) {
                 showNotification('Недопустимый тип формулы', 'error');
                 input.value = originalValue;
                 cancelEdit();

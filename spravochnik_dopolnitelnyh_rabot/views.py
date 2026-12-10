@@ -17,9 +17,13 @@ from django.views.decorators.cache import never_cache
 from decimal import Decimal, InvalidOperation
 import traceback
 
-from .models import Work, WorkPrice, WorkCirculationPrice
-from .forms import WorkForm, WorkPriceForm, WorkCirculationPriceForm
-from .utils import calculate_price_for_work, calculate_price_for_work_by_circulation
+from .models import Work, WorkPrice, WorkCirculationPrice, WorkQuantityPrice
+from .forms import WorkForm, WorkPriceForm, WorkCirculationPriceForm, WorkQuantityPriceForm
+from .utils import (
+    calculate_price_for_work,
+    calculate_price_for_work_by_circulation,
+    calculate_price_for_work_by_quantity,
+)
 
 
 @login_required(login_url='/login/')
@@ -43,6 +47,7 @@ def index(request):
     selected_work = None
     work_prices = []          # цены по листам для выбранной работы
     circulation_prices = []   # цены по тиражу для выбранной работы (НОВОЕ)
+    quantity_prices = []      # цены по количеству для выбранной работы (формула 8)
 
     if selected_work_id:
         try:
@@ -52,6 +57,8 @@ def index(request):
             work_prices = WorkPrice.objects.filter(work=selected_work).order_by('sheets')
             # Получаем все цены по тиражу для этой работы, сортируем по тиражу
             circulation_prices = WorkCirculationPrice.objects.filter(work=selected_work).order_by('circulation')
+            # Получаем все цены по количеству для этой работы, сортируем по количеству
+            quantity_prices = WorkQuantityPrice.objects.filter(work=selected_work).order_by('quantity')
         except Work.DoesNotExist:
             # Если работа не найдена, показываем сообщение об ошибке
             messages.error(request, "Выбранная работа не найдена")
@@ -74,6 +81,7 @@ def index(request):
         'selected_work': selected_work,
         'work_prices': work_prices,
         'circulation_prices': circulation_prices,  # НОВОЕ
+        'quantity_prices': quantity_prices,        # формула 8
         'work_form': work_form,
         'search_query': search_query,
     }
@@ -145,7 +153,7 @@ def update_work(request, work_id):
             #   1. Work.FORMULA_CHOICES (модель);
             #   2. здесь (админка справочника);
             #   3. calculator/views.py::update_additional_work (карточка просчёта).
-            if field_name == 'formula_type' and new_value not in [1, 2, 3, 4, 5, 6, 7]:
+            if field_name == 'formula_type' and new_value not in [1, 2, 3, 4, 5, 6, 7, 8]:
                 raise ValueError("Недопустимый тип формулы")
             if field_name in ['default_lines_count', 'default_items_per_sheet'] and new_value < 1:
                 raise ValueError("Значение должно быть не менее 1")
@@ -563,3 +571,74 @@ def calculate_arbitrary_circulation_price(request, work_id):
         'price_points': points_info,
         'message': f'Для тиража {circulation_int} себестоимость: {cost:.2f} руб., цена: {final_price:.2f} руб. (метод: {method_display})'
     })
+
+
+# ----- Представления для WorkQuantityPrice (цены по количеству, формула 8) -----
+# Работают обычными формами (без AJAX): после сохранения возвращаемся
+# на страницу справочника с выбранной работой.
+
+def _redirect_to_work(work_id):
+    """Возврат на страницу справочника с выбранной работой."""
+    return redirect(f"/spravochnik_dopolnitelnyh_rabot/?work_id={work_id}")
+
+
+@require_POST
+def create_quantity_price(request):
+    """
+    Создание новой опорной точки цены по количеству.
+    """
+    work_id = request.POST.get('work')
+    form = WorkQuantityPriceForm(request.POST)
+    if form.is_valid():
+        quantity_price = form.save()
+        messages.success(request, 'Цена по количеству добавлена')
+        return _redirect_to_work(quantity_price.work_id)
+
+    errors = '; '.join(
+        f"{field}: {', '.join(msgs)}" for field, msgs in form.errors.items()
+    )
+    messages.error(request, f'Не удалось добавить цену: {errors}')
+    return _redirect_to_work(work_id)
+
+
+@require_POST
+def update_quantity_price(request, price_id):
+    """
+    Обновление опорной точки цены по количеству (количество и цена).
+    """
+    quantity_price = get_object_or_404(WorkQuantityPrice, id=price_id)
+    work_id = quantity_price.work_id
+
+    try:
+        quantity = int(request.POST.get('quantity'))
+        price = Decimal((request.POST.get('price') or '').replace(',', '.'))
+        if quantity < 1 or price < 0:
+            raise ValueError
+    except (TypeError, ValueError, InvalidOperation):
+        messages.error(request, 'Некорректные значения: количество ≥ 1, цена ≥ 0')
+        return _redirect_to_work(work_id)
+
+    existing = WorkQuantityPrice.objects.filter(
+        work_id=work_id, quantity=quantity
+    ).exclude(pk=quantity_price.pk)
+    if existing.exists():
+        messages.error(request, f'Цена для количества {quantity} уже существует')
+        return _redirect_to_work(work_id)
+
+    quantity_price.quantity = quantity
+    quantity_price.price = price
+    quantity_price.save()
+    messages.success(request, 'Цена по количеству обновлена')
+    return _redirect_to_work(work_id)
+
+
+@require_POST
+def delete_quantity_price(request, price_id):
+    """
+    Удаление опорной точки цены по количеству.
+    """
+    quantity_price = get_object_or_404(WorkQuantityPrice, id=price_id)
+    work_id = quantity_price.work_id
+    quantity_price.delete()
+    messages.success(request, 'Цена по количеству удалена')
+    return _redirect_to_work(work_id)

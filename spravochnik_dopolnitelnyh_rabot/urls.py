@@ -29,6 +29,11 @@ urlpatterns = [
     path('api/circulation_price/update/<int:price_id>/', views.update_circulation_price, name='update_circulation_price'),
     path('circulation_price/delete/<int:price_id>/', views.delete_circulation_price, name='delete_circulation_price'),
 
+    # ===== МАРШРУТЫ ДЛЯ ОПОРНЫХ ТОЧЕК ПО КОЛИЧЕСТВУ (WorkQuantityPrice, формула 8) =====
+    path('quantity_price/create/', views.create_quantity_price, name='create_quantity_price'),
+    path('quantity_price/update/<int:price_id>/', views.update_quantity_price, name='update_quantity_price'),
+    path('quantity_price/delete/<int:price_id>/', views.delete_quantity_price, name='delete_quantity_price'),
+
     # Метод интерполяции
     path('api/update_interpolation_method/<int:work_id>/', views.update_work_interpolation_method, name='update_work_interpolation_method'),
 

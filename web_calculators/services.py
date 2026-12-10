@@ -55,6 +55,7 @@ from spravochnik_dopolnitelnyh_rabot.models import Work
 from spravochnik_dopolnitelnyh_rabot.utils import (
     calculate_price_for_work,
     calculate_price_for_work_by_circulation,
+    calculate_price_for_work_by_quantity,
 )
 
 from .models import WebCalculator, WebCalculatorComponent
@@ -954,18 +955,32 @@ def _calc_work_cost(work, sheets_count, cuts_count, circulation, quantity=1):
     (мы работаем без записи в БД). Поэтому расчёт делается напрямую,
     по тем же формулам, что и в AdditionalWork.recalculate_price.
 
+    ВАЖНО: расчёт должен совпадать с моделью копейка в копейку для всех
+    восьми формул. В частности:
+      • формулы 3 и 4 берут ФАКТИЧЕСКОЕ количество резов (cuts_count),
+        а не work.default_lines_count;
+      • формула 7 — «листы × цена» (как формула 4 без резов);
+      • формула 8 — стоимость всего объёма из опорных точек по количеству.
+    При добавлении новой формулы её нужно добавить и здесь, и в
+    calculator.models_list_proschet.AdditionalWork.recalculate_price.
+
     quantity — количество копий работы (по умолчанию 1).
     Возвращает Decimal — итоговую стоимость работы.
     """
     qty = quantity if quantity and quantity >= 1 else 1   # количество копий работы
     items = work.default_items_per_sheet or 1     # изделий на листе
-    lines = work.default_lines_count or 1         # линий реза по умолчанию
-    formula = work.formula_type                   # тип формулы (1–6)
+    # Линии реза — ФАКТИЧЕСКИЕ (как в модели), а не значение из справочника.
+    lines = cuts_count or 0
+    formula = work.formula_type                   # тип формулы (1–8)
 
     # --- Интерполированная себестоимость единицы работы ---
     if formula in (2, 3):
         # Формулы 2 и 3 используют интерполяцию по ТИРАЖУ.
         cost = calculate_price_for_work_by_circulation(work, circulation)
+    elif formula == 8:
+        # Формула 8 — интерполяция СТОИМОСТИ ОБЪЁМА по количеству единиц работы.
+        # Нет опорных точек — себестоимость 0 (правило формулы 8).
+        cost = calculate_price_for_work_by_quantity(work, qty)
     else:
         # Остальные — по количеству ЛИСТОВ.
         cost = calculate_price_for_work(work, sheets_count)
@@ -1009,6 +1024,16 @@ def _calc_work_cost(work, sheets_count, cuts_count, circulation, quantity=1):
     elif formula == 6:
         # Эффективная цена × изделий на листе × тираж × количество.
         total = effective_price * items * circulation * qty
+
+    elif formula == 7:
+        # Как формула 4, но без учёта количества резов:
+        # эффективная цена × листы × количество.
+        total = effective_price * sheets_count * qty
+
+    elif formula == 8:
+        # В точках — стоимость всего объёма: итог равен интерполированному
+        # значению (с наценкой), умножать на количество не нужно. Нет точек — 0.
+        total = effective_price
 
     else:
         # Резервный вариант — как формула 1.
@@ -1709,13 +1734,21 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
         actual_price = float(proschet.total_price)
 
     if price is not None:
+        # Сравниваем с той ценой, которая должна получиться ПОСЛЕ подгонки
+        # «цена за штуку вверх до копеек» — именно так считается цена товара
+        # при добавлении в корзину. Иначе лог срабатывал бы на каждом обычном
+        # округлении; так в него попадут только настоящие расхождения.
         try:
-            if abs(float(price) - float(proschet.total_price)) > 0.01:
+            expected_price = apply_unit_price_rounding(
+                Decimal(str(proschet.total_price)),
+                proschet.circulation,
+            )
+            if abs(Decimal(str(price)) - expected_price) > Decimal('0.01'):
                 logger.info(
-                    "Цена просчёта %s подогнана: расчёт=%s, в БД=%s",
-                    proschet.number, price, proschet.total_price,
+                    "Цена товара %s не совпала с просчётом: передано=%s, ожидалось=%s (расчёт=%s)",
+                    proschet.number, price, expected_price, proschet.total_price,
                 )
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, InvalidOperation):
             pass
 
     properties_list = build_webcalc_properties(calculator, payload, mass_g=mass_g)

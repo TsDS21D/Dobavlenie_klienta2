@@ -672,6 +672,71 @@ index.html для приложения spravochnik_dopolnitelnyh_rabot.
                             {% endif %}
                         </div>
                     </div>
+
+                    <!-- Блок цен по количеству (WorkQuantityPrice) — формула 8 -->
+                    <div class="quantity-price-points-section" style="margin-top: 2rem;">
+                        <div class="section-header">
+                            <h3><i class="fas fa-sort-amount-up"></i> Цены в зависимости от количества</h3>
+                        </div>
+                        <div class="empty-message" style="margin: 0 0 1rem 0; padding: 0.5rem; background: #f7f7f7;">
+                            Цена за <strong>весь объём</strong> (без наценки): наценка начисляется сверху.
+                            Используется формулой 8 «Цена за объём (интерполяция по количеству)».
+                        </div>
+
+                        <div class="form-section">
+                            <h4>Добавить новую цену по количеству</h4>
+                            <form method="post" action="{% url 'spravochnik_dopolnitelnyh_rabot:create_quantity_price' %}" id="quantity-price-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="work" value="{{ selected_work.id }}">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="work-quantity-price-quantity">Количество*</label>
+                                        <input type="number" id="work-quantity-price-quantity" name="quantity" class="form-control" min="1" step="1" placeholder="10" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="work-quantity-price-price">Цена за объём (руб.)*</label>
+                                        <input type="number" id="work-quantity-price-price" name="price" class="form-control" step="0.01" min="0" placeholder="50.00" required>
+                                    </div>
+                                </div>
+                                <div class="button-group">
+                                    <button type="submit" class="btn-submit">Сохранить</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="price-points-container">
+                            {% if quantity_prices %}
+                                <div class="price-points-table">
+                                    <div class="table-header">
+                                        <div class="col-sheets">Количество</div>
+                                        <div class="col-price">Цена за объём</div>
+                                        <div class="col-actions">Действия</div>
+                                    </div>
+                                    <div class="table-body">
+                                        {% for price in quantity_prices %}
+                                            <form method="post" action="{% url 'spravochnik_dopolnitelnyh_rabot:update_quantity_price' price.id %}">
+                                                {% csrf_token %}
+                                                <div class="table-row" data-price-id="{{ price.id }}">
+                                                    <div class="col-sheets">
+                                                        <input type="number" name="quantity" class="form-control" value="{{ price.quantity }}" min="1" step="1" style="width: 100px;">
+                                                    </div>
+                                                    <div class="col-price">
+                                                        <input type="number" name="price" class="form-control" value="{{ price.price|stringformat:'0.2f' }}" min="0" step="0.01" style="width: 120px;">
+                                                    </div>
+                                                    <div class="col-actions">
+                                                        <button type="submit" class="btn-action">Сохранить</button>
+                                                        <button type="submit" class="btn-action" formaction="{% url 'spravochnik_dopolnitelnyh_rabot:delete_quantity_price' price.id %}" formnovalidate onclick="return confirm('Удалить цену для количества {{ price.quantity }}?');">Удалить</button>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="empty-message"><i class="fas fa-sort-amount-up"></i> Нет сохранённых цен по количеству. Добавьте первую цену, используя форму выше.</div>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             {% endif %}
         </div> <!-- Закрываем правую колонку -->

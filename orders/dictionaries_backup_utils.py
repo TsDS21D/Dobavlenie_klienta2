@@ -35,7 +35,7 @@ from tovary.models import Category as TovarCategory, Tovar
 
 # ===== СПРАВОЧНИКИ — РАБОТЫ =====
 from spravochnik_dopolnitelnyh_rabot.models import (
-    Work, WorkPrice, WorkCirculationPrice,
+    Work, WorkPrice, WorkCirculationPrice, WorkQuantityPrice,
 )
 
 # ===== СПРАВОЧНИКИ — ЦЕНЫ =====
@@ -94,6 +94,7 @@ def serialize_dictionaries():
             'works': [],
             'work_prices': [],
             'work_circulation_prices': [],
+            'work_quantity_prices': [],
             'print_prices': [],
             'laminator_prices': [],
             'multipage_bindings': [],
@@ -261,6 +262,17 @@ def serialize_dictionaries():
             'price': str(wcp.price),
             'created_at': wcp.created_at.isoformat() if wcp.created_at else None,
             'updated_at': wcp.updated_at.isoformat() if wcp.updated_at else None,
+        })
+
+    # 10.1. РАБОТЫ — ОПОРНЫЕ ЦЕНЫ ПО КОЛИЧЕСТВУ (формула 8)
+    for wqp in WorkQuantityPrice.objects.all():
+        d['work_quantity_prices'].append({
+            'id': wqp.id,
+            'work_id': wqp.work_id,
+            'quantity': wqp.quantity,
+            'price': str(wqp.price),
+            'created_at': wqp.created_at.isoformat() if wqp.created_at else None,
+            'updated_at': wqp.updated_at.isoformat() if wqp.updated_at else None,
         })
 
     # 11. ЦЕНЫ ПЕЧАТИ (принтеры × тираж × тип печати)
@@ -861,6 +873,24 @@ def restore_dictionaries_from_zip(zip_file, mode='merge'):
                 time_updates['updated_at'] = parse_datetime(wcp['updated_at'])
             if time_updates:
                 WorkCirculationPrice.objects.filter(id=wcp_obj.id).update(**time_updates)
+
+        # --- 12.1. РАБОТЫ: ЦЕНЫ ПО КОЛИЧЕСТВУ (формула 8) ---
+        for wqp in d.get('work_quantity_prices', []):
+            wqp_obj = WorkQuantityPrice.objects.update_or_create(
+                id=wqp['id'],
+                defaults={
+                    'work_id': get_safe_id(Work, wqp.get('work_id')),
+                    'quantity': wqp['quantity'],
+                    'price': Decimal(wqp.get('price', '0')),
+                },
+            )[0]
+            time_updates = {}
+            if wqp.get('created_at'):
+                time_updates['created_at'] = parse_datetime(wqp['created_at'])
+            if wqp.get('updated_at'):
+                time_updates['updated_at'] = parse_datetime(wqp['updated_at'])
+            if time_updates:
+                WorkQuantityPrice.objects.filter(id=wqp_obj.id).update(**time_updates)
 
         # --- 13. ЦЕНЫ ПЕЧАТИ ---
         # ВНИМАНИЕ: PrintPrice.save() пересчитывает price_per_sheet.

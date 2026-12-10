@@ -36,6 +36,13 @@ class Work(models.Model):
         # Используется для работ, у которых нет зависимости от количества резов,
         # но есть интерполяция цены по листам (например, биговка, фальцовка).
         (7, 'Количество листов × цена'),
+        # ===== ФОРМУЛА 8 =====
+        # Альтернатива формуле 1: стоимость не фиксированная, а берётся
+        # из опорных точек WorkQuantityPrice и интерполируется по количеству
+        # работы (поле quantity в AdditionalWork). Точки — цена за ВЕСЬ объём,
+        # поэтому итог = интерполированная стоимость объёма (без умножения
+        # на количество). Наценка начисляется сверху.
+        (8, 'Цена за объём (интерполяция по количеству)'),
     ]
 
     # Варианты методов интерполяции (аналогично принтерам в print_price)
@@ -298,3 +305,82 @@ class WorkCirculationPrice(models.Model):
             'created_at': self.created_at.strftime('%d.%m.%Y %H:%M'),
             'updated_at': self.updated_at.strftime('%d.%m.%Y %H:%M'),
         }
+
+
+class WorkQuantityPrice(models.Model):
+    """
+    Модель «Цена работы за объём в зависимости от количества» (опорные точки).
+
+    Используется формулой 8. Ось интерполяции — количество единиц работы
+    (поле quantity в AdditionalWork), а не количество листов (WorkPrice)
+    и не тираж просчёта (WorkCirculationPrice).
+
+    ВАЖНО: цена в опорной точке — это стоимость ВСЕГО объёма (всего количества
+    единиц) и БЕЗ наценки. Поэтому формула интерполирует сразу итог, а не цену
+    за штуку: так итог получается монотонным по количеству.
+    Наценка (Work.markup_percent) начисляется сверху при расчёте.
+    """
+
+    work = models.ForeignKey(
+        Work,
+        on_delete=models.CASCADE,
+        verbose_name='Работа',
+        related_name='quantity_prices',
+    )
+
+    quantity = models.PositiveIntegerField(
+        verbose_name='Количество',
+        help_text='Количество единиц работы для опорной точки',
+        validators=[MinValueValidator(1)],
+    )
+
+    price = models.DecimalField(
+        verbose_name='Цена за объём (руб.)',
+        help_text='Стоимость всего объёма БЕЗ наценки: наценка начисляется сверху',
+        max_digits=10,
+        decimal_places=2,
+        default=0.00,
+        validators=[MinValueValidator(0)],
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата создания')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Дата обновления')
+
+    class Meta:
+        ordering = ['work', 'quantity']
+        verbose_name = 'Цена работы по количеству'
+        verbose_name_plural = 'Цены работ по количеству'
+        indexes = [
+            models.Index(fields=['work']),
+            models.Index(fields=['quantity']),
+        ]
+        unique_together = ['work', 'quantity']
+
+    def __str__(self):
+        return f"{self.work.name}: {self.quantity} шт. - {self.price} руб."
+
+    def get_price_display(self):
+        return f"{self.price:.2f} руб."
+
+    def get_quantity_display(self):
+        return f"{self.quantity} шт."
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'work_id': self.work.id,
+            'work_name': self.work.name,
+            'quantity': self.quantity,
+            'quantity_display': self.get_quantity_display(),
+            'price': float(self.price),
+            'price_display': self.get_price_display(),
+            'created_at': self.created_at.strftime('%d.%m.%Y %H:%M'),
+            'updated_at': self.updated_at.strftime('%d.%m.%Y %H:%M'),
+        }
+
+    def save(self, *args, **kwargs):
+        if self.quantity <= 0:
+            raise ValueError("Количество должно быть положительным")
+        if self.price < 0:
+            raise ValueError("Цена не может быть отрицательной")
+        super().save(*args, **kwargs)

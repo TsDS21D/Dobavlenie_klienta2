@@ -164,3 +164,92 @@ def calculate_price_for_work_by_circulation(work, circulation):
 
     # Если не нашли две разные точки (например, только одна точка)
     return prev_point.price if prev_point else min_point.price
+
+
+# НОВАЯ ФУНКЦИЯ: интерполяция стоимости объёма по количеству работы (формула 8)
+def calculate_price_for_work_by_quantity(work, quantity):
+    """
+    Рассчитывает СТОИМОСТЬ ВСЕГО ОБЪЁМА работы для заданного количества,
+    используя опорные точки WorkQuantityPrice и метод интерполяции,
+    сохранённый в работе (тот же, что и для листов/тиража).
+
+    Используется формулой 8 «Цена за объём (интерполяция по количеству)».
+    В опорных точках лежит стоимость всего объёма, поэтому результат —
+    готовый итог, умножать его на количество не нужно.
+
+    Если опорных точек нет — возвращает 0: по правилу формулы 8 работа
+    без точек стоит ноль (это отличает её от формул по листам и тиражу,
+    которые в таком случае берут Work.price).
+
+    Аргументы:
+        work: объект Work
+        quantity: int, количество единиц работы
+
+    Возвращает:
+        Decimal: интерполированная стоимость всего объёма (без наценки)
+    """
+    # Получаем все опорные точки для данной работы, отсортированные по количеству
+    price_points = work.quantity_prices.order_by('quantity')
+
+    if not price_points.exists():
+        # Нет точек — по правилу формулы 8 стоимость равна нулю
+        return Decimal('0')
+
+    quantity_int = int(quantity)
+
+    # Минимальная и максимальная точки
+    min_point = price_points.first()
+    max_point = price_points.last()
+
+    # Если запрошенное количество меньше минимального — берём цену минимальной точки
+    if quantity_int <= min_point.quantity:
+        return min_point.price
+
+    # Если больше максимального — берём цену максимальной точки
+    if quantity_int >= max_point.quantity:
+        return max_point.price
+
+    # Ищем две ближайшие точки для интерполяции
+    prev_point = None
+    next_point = None
+    for point in price_points:
+        if point.quantity <= quantity_int:
+            prev_point = point
+        if point.quantity >= quantity_int:
+            next_point = point
+            break
+
+    # Если обе точки найдены и они разные
+    if prev_point and next_point and prev_point != next_point:
+        method = work.interpolation_method  # 'linear' или 'logarithmic'
+
+        # Линейная интерполяция
+        if method == 'linear':
+            x1, y1 = float(prev_point.quantity), float(prev_point.price)
+            x2, y2 = float(next_point.quantity), float(next_point.price)
+            x = float(quantity_int)
+            result = y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+            return Decimal(str(round(result, 2)))
+
+        # Логарифмическая интерполяция
+        elif method == 'logarithmic':
+            epsilon = 1e-10
+            x1 = math.log(float(prev_point.quantity) + epsilon)
+            y1 = math.log(float(prev_point.price) + epsilon)
+            x2 = math.log(float(next_point.quantity) + epsilon)
+            y2 = math.log(float(next_point.price) + epsilon)
+            x = math.log(float(quantity_int) + epsilon)
+            result_log = y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+            result = math.exp(result_log) - epsilon
+            return Decimal(str(round(result, 2)))
+
+        # По умолчанию (если метод не распознан) – линейная
+        else:
+            x1, y1 = float(prev_point.quantity), float(prev_point.price)
+            x2, y2 = float(next_point.quantity), float(next_point.price)
+            x = float(quantity_int)
+            result = y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+            return Decimal(str(round(result, 2)))
+
+    # Если не нашли две разные точки (например, только одна точка)
+    return prev_point.price if prev_point else min_point.price
