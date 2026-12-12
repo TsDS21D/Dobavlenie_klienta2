@@ -1236,6 +1236,14 @@ body {
 }
 
 @media (max-width: 700px) {
+    /* Одна колонка: форма, превью, схема выдачи и результат — в столбик.
+       Правило стоит здесь, после блока 1100px, иначе он его перекрывает
+       и форма сжимается до нескольких десятков пикселей. */
+    .wc-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+    }
+
     body {
         padding: 0.75rem 0.5rem;
     }
@@ -1315,4 +1323,52 @@ body.wc-embedded .wc-page {
 /* На всякий случай — если .wc-header окажется видимой до срабатывания JS. */
 body.wc-embedded .wc-header {
     display: none;
+}
+
+/* ==================== СХЕМА ВЫДАЧИ (ТИП «СТОПКА») ==================== */
+/*
+   Для калькуляторов с preview_style = 'stack' (наклейки):
+   превью размера становится компактным (примерно в два раза ниже),
+   а под ним появляется схема «стопка» — наклейки отдаются отдельно.
+*/
+
+/* Колонка превью: превью размера + схема выдачи. */
+.wc-preview-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+
+/* Компактное превью размера. */
+.wc-page--stack .wc-preview {
+    padding: 0.6rem;
+}
+
+.wc-page--stack .wc-preview svg {
+    max-width: 120px;
+}
+
+/* Блок схемы выдачи. */
+.wc-delivery {
+    background: linear-gradient(180deg, #f8fcfa 0%, #eef8f2 100%);
+    border: 1px solid #dce6e1;
+    border-radius: 16px;
+    padding: 1rem;
+    box-shadow: 0 1px 2px rgba(16, 40, 32, 0.03);
+    text-align: center;
+}
+
+.wc-delivery svg {
+    display: block;
+    width: 100%;
+    max-width: 232px;
+    height: auto;
+    margin: 0 auto;
+}
+
+.wc-delivery-note {
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+    color: #8a9a93;
 }

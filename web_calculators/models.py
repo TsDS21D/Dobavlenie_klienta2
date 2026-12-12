@@ -82,6 +82,28 @@ class WebCalculator(models.Model):
         default=PRODUCT_TYPE_SINGLE,
     )
 
+    # ===== ТИП ОТОБРАЖЕНИЯ =====
+    # Определяет, как выглядит средняя колонка страницы калькулятора:
+    # - standard — только превью размера изделия;
+    # - stack    — компактное превью размера и под ним схема «стопка»
+    #              (наклейки отдаются отдельно, каждая на своём листе).
+    # По этому значению шаблон страницы добавляет класс wc-page--stack
+    # и выводит блок схемы выдачи.
+    PREVIEW_STYLE_STANDARD = 'standard'
+    PREVIEW_STYLE_STACK = 'stack'
+    PREVIEW_STYLE_CHOICES = [
+        (PREVIEW_STYLE_STANDARD, 'Стандартный — только размер изделия'),
+        (PREVIEW_STYLE_STACK, 'Стопка — наклейки отдаются отдельно'),
+    ]
+
+    preview_style = models.CharField(
+        verbose_name='Тип отображения',
+        max_length=20,
+        choices=PREVIEW_STYLE_CHOICES,
+        default=PREVIEW_STYLE_STANDARD,
+        help_text='Что показывать в средней колонке под превью изделия',
+    )
+
     # Минимальный и максимальный тираж, который может заказать клиент.
     min_circulation = models.PositiveIntegerField(
         verbose_name='Минимальный тираж',

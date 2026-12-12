@@ -231,7 +231,7 @@ class WebCalculatorAdmin(NestedModelAdmin):
 
     fieldsets = (
         ('Основное', {
-            'fields': ('name', 'slug', 'product_type', 'comment', 'order', 'is_active'),
+            'fields': ('name', 'slug', 'product_type', 'preview_style', 'comment', 'order', 'is_active'),
         }),
         ('Тираж', {
             'fields': (
