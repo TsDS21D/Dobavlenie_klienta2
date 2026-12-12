@@ -222,7 +222,9 @@ var WC = {
         block.appendChild(this.buildSizeBlock(comp));
 
         // 2. Блок печати (выбор комбинации color/bw + single/duplex).
-        if (comp.print_options.length) {
+        // Если разрешена только одна комбинация, поле не показываем:
+        // значение всё равно берётся из print_options в state.
+        if (comp.print_options.length > 1) {
             block.appendChild(this.buildPrintBlock(comp));
         }
 
@@ -558,7 +560,7 @@ var WC = {
         field.className = 'wc-field';
 
         var label = document.createElement('label');
-        label.textContent = 'Бумага';
+        label.textContent = 'Материал';
         field.appendChild(label);
 
         var widget = this._buildPaperWidget(comp);
@@ -934,7 +936,7 @@ var WC = {
         widget.setValue(target.id);
         this.flashFieldHint(
             comp._paperField,
-            'Бумага автоматически изменена на подходящую для ламинации'
+            'Материал автоматически заменён на подходящий для ламинации'
         );
         this.scheduleAutoRecalc();
     },

@@ -1632,7 +1632,7 @@ def build_webcalc_properties(calculator, payload, mass_g=None):
             paper_name = _paper_name(comp, comp_in['paper_id'])
         if paper_name:
             properties_list.append({
-                'name': f'{prefix}Бумага',
+                'name': f'{prefix}Материал',
                 'type': 'string',
                 'value': paper_name,
             })
