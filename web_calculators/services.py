@@ -296,6 +296,9 @@ def get_options(calculator):
             'name': calculator.name,
             'slug': calculator.slug,
             'product_type': calculator.product_type,
+            # Форма изделия: rectangle / freeform / circle.
+            # По ней JS строит ввод размера и рисует превью.
+            'item_shape': calculator.item_shape,
             'min_circulation': calculator.min_circulation,
             'max_circulation': calculator.max_circulation,
             'circulation_step': calculator.circulation_step,

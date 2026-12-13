@@ -158,6 +158,11 @@ var WC = {
                 defW = comp.size.presets[0].w; defH = comp.size.presets[0].h;
             }
 
+            // У круглого изделия ширина и высота — это диаметр.
+            if (this.options.calculator.item_shape === 'circle') {
+                defH = defW;
+            }
+
             // Проверяем, что печать по умолчанию разрешена в списке опций
             var defPrint = comp.print_options.length ? comp.print_options[0].value : null;
             if (comp.default_print_combo && comp.print_options.some(o => o.value === comp.default_print_combo)) {
@@ -266,8 +271,11 @@ var WC = {
         var field = document.createElement('div');
         field.className = 'wc-field';
 
+        // Круглое изделие: вместо ширины и высоты — один диаметр.
+        var isCircle = this.options.calculator.item_shape === 'circle';
+
         var label = document.createElement('label');
-        label.textContent = 'Размер (мм)';
+        label.textContent = isCircle ? 'Диаметр (мм)' : 'Размер (мм)';
         field.appendChild(label);
 
         var hasPresets = comp.size.presets.length > 0;
@@ -300,7 +308,12 @@ var WC = {
         //  - валидируем (красная рамка + подсказка при ошибке),
         //  - ставим таймер на автопересчёт (debounce 1 секунда).
         wInput.addEventListener('input', () => {
-            this.state[comp.id].width_mm = parseFloat(wInput.value) || 0;
+            var v = parseFloat(wInput.value) || 0;
+            this.state[comp.id].width_mm = v;
+            // У круга диаметр задаёт и ширину, и высоту.
+            if (isCircle) {
+                this.state[comp.id].height_mm = v;
+            }
             this.updateSizePreview();
             this.markDirty();
             this.validateSizeField(comp, 'width', wInput, wCell);
@@ -313,37 +326,41 @@ var WC = {
         wCell.appendChild(wInput);
         row.appendChild(wCell);
 
-        // Разделитель «×» между полями ширины и высоты.
-        var sep = document.createElement('span');
-        sep.className = 'wc-size-sep';
-        sep.textContent = '×';
-        row.appendChild(sep);
+        // Разделитель «×» и поле высоты — только для не-круглых изделий.
+        var hCell = null;
+        var hInput = null;
+        if (!isCircle) {
+            var sep = document.createElement('span');
+            sep.className = 'wc-size-sep';
+            sep.textContent = '×';
+            row.appendChild(sep);
 
-        // ===== ЯЧЕЙКА ВЫСОТЫ =====
-        var hCell = document.createElement('div');
-        hCell.className = 'wc-size-cell';
+            // ===== ЯЧЕЙКА ВЫСОТЫ =====
+            hCell = document.createElement('div');
+            hCell.className = 'wc-size-cell';
 
-        var hInput = document.createElement('input');
-        hInput.type = 'number';
-        hInput.min = comp.size.min_height_mm;
-        hInput.max = comp.size.max_height_mm;
-        hInput.step = '1';
-        hInput.value = this.state[comp.id].height_mm;
-        hInput.dataset.field = 'height';
-        hInput.dataset.componentId = comp.id;
+            hInput = document.createElement('input');
+            hInput.type = 'number';
+            hInput.min = comp.size.min_height_mm;
+            hInput.max = comp.size.max_height_mm;
+            hInput.step = '1';
+            hInput.value = this.state[comp.id].height_mm;
+            hInput.dataset.field = 'height';
+            hInput.dataset.componentId = comp.id;
 
-        hInput.addEventListener('input', () => {
-            this.state[comp.id].height_mm = parseFloat(hInput.value) || 0;
-            this.updateSizePreview();
-            this.markDirty();
-            this.validateSizeField(comp, 'height', hInput, hCell);
-            this.scheduleAutoRecalc();
-        });
-        hInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') { e.preventDefault(); hInput.blur(); }
-        });
-        hCell.appendChild(hInput);
-        row.appendChild(hCell);
+            hInput.addEventListener('input', () => {
+                this.state[comp.id].height_mm = parseFloat(hInput.value) || 0;
+                this.updateSizePreview();
+                this.markDirty();
+                this.validateSizeField(comp, 'height', hInput, hCell);
+                this.scheduleAutoRecalc();
+            });
+            hInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); hInput.blur(); }
+            });
+            hCell.appendChild(hInput);
+            row.appendChild(hCell);
+        }
 
         field.appendChild(row);
 
@@ -381,11 +398,14 @@ var WC = {
                     // чтобы клиент мог их сразу править.
                     row.classList.remove('wc-hidden');
                     wInput.value = selfSize.state[comp.id].width_mm;
-                    hInput.value = selfSize.state[comp.id].height_mm;
+                    if (hInput) {
+                        hInput.value = selfSize.state[comp.id].height_mm;
+                    }
                 } else {
                     // Пресет — берём ширину/высоту из опции.
                     selfSize.state[comp.id].width_mm = opt.w;
-                    selfSize.state[comp.id].height_mm = opt.h;
+                    // У круга диаметр берём из ширины пресета.
+                    selfSize.state[comp.id].height_mm = isCircle ? opt.w : opt.h;
                     // Скрываем поля (значения всё равно берутся из state).
                     row.classList.add('wc-hidden');
                     selfSize.updateSizePreview();
@@ -399,8 +419,17 @@ var WC = {
         // Подсказка о допустимом диапазоне размеров.
         var hint = document.createElement('div');
         hint.className = 'wc-hint';
-        hint.textContent = 'от ' + this.formatMm(comp.size.min_width_mm) + '×' + this.formatMm(comp.size.min_height_mm) +
-                          ' до ' + this.formatMm(comp.size.max_width_mm) + '×' + this.formatMm(comp.size.max_height_mm) + ' мм';
+        if (isCircle) {
+            // Диаметр должен попадать в оба диапазона — берём пересечение.
+            hint.textContent = 'от ' +
+                this.formatMm(Math.max(comp.size.min_width_mm, comp.size.min_height_mm)) +
+                ' до ' +
+                this.formatMm(Math.min(comp.size.max_width_mm, comp.size.max_height_mm)) +
+                ' мм';
+        } else {
+            hint.textContent = 'от ' + this.formatMm(comp.size.min_width_mm) + '×' + this.formatMm(comp.size.min_height_mm) +
+                              ' до ' + this.formatMm(comp.size.max_width_mm) + '×' + this.formatMm(comp.size.max_height_mm) + ' мм';
+        }
         field.appendChild(hint);
 
         return field;
@@ -1341,7 +1370,14 @@ var WC = {
      */
     validateSizeField: function (comp, dimension, input, fieldWrap) {
         var minVal, maxVal, label, labelAccusative;
-        if (dimension === 'width') {
+        var isCircle = this.options.calculator.item_shape === 'circle' && dimension === 'width';
+        if (isCircle) {
+            // Диаметр: берём пересечение диапазонов ширины и высоты.
+            minVal = Math.max(comp.size.min_width_mm, comp.size.min_height_mm);
+            maxVal = Math.min(comp.size.max_width_mm, comp.size.max_height_mm);
+            label = 'Диаметр';
+            labelAccusative = 'диаметр';
+        } else if (dimension === 'width') {
             minVal = comp.size.min_width_mm;
             maxVal = comp.size.max_width_mm;
             label = 'Ширина';                 // для подсказок «Ширина не может…»
@@ -1973,6 +2009,15 @@ var WC = {
         clearTimeout(this._previewErrorTimer);
         this._previewErrorTimer = null;
 
+        // Круг и произвольная форма рисуются отдельной функцией:
+        // прямоугольник ниже перерисовывается по атрибутам с анимацией,
+        // а нестандартные формы собираются заново.
+        var shape = this.options.calculator.item_shape || 'rectangle';
+        if (shape !== 'rectangle') {
+            this._drawShapePreview(w, h, shape);
+            return;
+        }
+
         // Отступы от краёв viewBox 200×200.
         // Сверху и справа больше — там размещаются размерные линии.
         var padLeft = 20;
@@ -2100,6 +2145,125 @@ var WC = {
     },
 
 
+    /**
+     * Превью нестандартной формы: круг или произвольная форма.
+     * Собирает SVG заново — для этих форм плавная анимация не нужна.
+     */
+    _drawShapePreview: function (w, h, shape) {
+        var svg = document.getElementById('wc-size-preview');
+        if (!svg) return;
+
+        // Те же отступы, что и у прямоугольника (viewBox 200×200).
+        var padLeft = 20, padRight = 40, padTop = 35, padBottom = 20;
+        var availW = 200 - padLeft - padRight;
+        var availH = 200 - padTop - padBottom;
+        var scale = Math.min(availW / w, availH / h);
+        var rw = w * scale;
+        var rh = h * scale;
+        var x = padLeft + (availW - rw) / 2;
+        var y = padTop + (availH - rh) / 2;
+
+        var dimColor = '#555';
+        var parts = [];
+
+        if (shape === 'circle') {
+            var r = Math.min(rw, rh) / 2;
+            var cx = x + rw / 2;
+            var cy = y + rh / 2;
+            parts.push('<circle cx="' + cx.toFixed(2) + '" cy="' + cy.toFixed(2) +
+                       '" r="' + r.toFixed(2) + '" fill="#eaf6ef" stroke="#0B8661" stroke-width="1.5"/>');
+            // Диаметр.
+            parts.push('<line x1="' + (cx - r).toFixed(2) + '" y1="' + cy.toFixed(2) +
+                       '" x2="' + (cx + r).toFixed(2) + '" y2="' + cy.toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<text x="' + cx.toFixed(2) + '" y="' + (cy - 6).toFixed(2) +
+                       '" text-anchor="middle" font-size="11" fill="' + dimColor + '">Ø ' +
+                       Math.round(w) + ' мм</text>');
+        } else {
+            // Произвольная форма: скруглённые углы и лёгкая волна по контуру.
+            var path = this._wavyShapePath(x, y, rw, rh, Math.max(1.2, Math.min(rw, rh) * 0.03));
+            parts.push('<path d="' + path + '" fill="#eaf6ef" stroke="#0B8661" stroke-width="1.5"/>');
+
+            // Размерные линии — как у прямоугольника.
+            var dimY = y - 15;
+            var tick = 4;
+            var dimX = x + rw + 15;
+
+            parts.push('<line x1="' + x.toFixed(2) + '" y1="' + dimY.toFixed(2) +
+                       '" x2="' + (x + rw).toFixed(2) + '" y2="' + dimY.toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<line x1="' + x.toFixed(2) + '" y1="' + (dimY - tick).toFixed(2) +
+                       '" x2="' + x.toFixed(2) + '" y2="' + (dimY + tick).toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<line x1="' + (x + rw).toFixed(2) + '" y1="' + (dimY - tick).toFixed(2) +
+                       '" x2="' + (x + rw).toFixed(2) + '" y2="' + (dimY + tick).toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<text x="' + (x + rw / 2).toFixed(2) + '" y="' + (dimY - 6).toFixed(2) +
+                       '" text-anchor="middle" font-size="11" fill="' + dimColor + '">' +
+                       Math.round(w) + ' мм</text>');
+
+            parts.push('<line x1="' + dimX.toFixed(2) + '" y1="' + y.toFixed(2) +
+                       '" x2="' + dimX.toFixed(2) + '" y2="' + (y + rh).toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<line x1="' + (dimX - tick).toFixed(2) + '" y1="' + y.toFixed(2) +
+                       '" x2="' + (dimX + tick).toFixed(2) + '" y2="' + y.toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<line x1="' + (dimX - tick).toFixed(2) + '" y1="' + (y + rh).toFixed(2) +
+                       '" x2="' + (dimX + tick).toFixed(2) + '" y2="' + (y + rh).toFixed(2) +
+                       '" stroke="' + dimColor + '" stroke-width="1"/>');
+            parts.push('<text x="' + (dimX + 10).toFixed(2) + '" y="' + (y + rh / 2).toFixed(2) +
+                       '" text-anchor="middle" font-size="11" fill="' + dimColor + '" ' +
+                       'transform="rotate(90, ' + (dimX + 10).toFixed(2) + ', ' + (y + rh / 2).toFixed(2) + ')">' +
+                       Math.round(h) + ' мм</text>');
+        }
+
+        svg.innerHTML = parts.join('');
+    },
+
+    /**
+     * Путь «произвольной формы»: скруглённые углы и лёгкая волна
+     * по каждой стороне. Только для отрисовки — на расчёт не влияет.
+     */
+    _wavyShapePath: function (x, y, w, h, amp) {
+        var r = Math.min(w, h) * 0.12;
+
+        function wavy(x1, y1, x2, y2) {
+            var len = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+            if (len < 1) return '';
+            var n = Math.max(2, Math.round(len / 16));
+            var nx = -(y2 - y1) / len;
+            var ny = (x2 - x1) / len;
+            var d = '';
+            for (var i = 1; i <= n; i++) {
+                var t0 = (i - 1) / n;
+                var t1 = i / n;
+                var sign = (i % 2) ? 1 : -1;
+                var mx = x1 + (x2 - x1) * (t0 + t1) / 2 + nx * amp * sign;
+                var my = y1 + (y2 - y1) * (t0 + t1) / 2 + ny * amp * sign;
+                var px = x1 + (x2 - x1) * t1;
+                var py = y1 + (y2 - y1) * t1;
+                d += ' Q ' + mx.toFixed(2) + ' ' + my.toFixed(2) + ' ' + px.toFixed(2) + ' ' + py.toFixed(2);
+            }
+            return d;
+        }
+
+        var d = 'M ' + (x + r).toFixed(2) + ' ' + y.toFixed(2);
+        d += wavy(x + r, y, x + w - r, y);
+        d += ' Q ' + (x + w).toFixed(2) + ' ' + y.toFixed(2) + ' ' +
+             (x + w).toFixed(2) + ' ' + (y + r).toFixed(2);
+        d += wavy(x + w, y + r, x + w, y + h - r);
+        d += ' Q ' + (x + w).toFixed(2) + ' ' + (y + h).toFixed(2) + ' ' +
+             (x + w - r).toFixed(2) + ' ' + (y + h).toFixed(2);
+        d += wavy(x + w - r, y + h, x + r, y + h);
+        d += ' Q ' + x.toFixed(2) + ' ' + (y + h).toFixed(2) + ' ' +
+             x.toFixed(2) + ' ' + (y + h - r).toFixed(2);
+        d += wavy(x, y + h - r, x, y + r);
+        d += ' Q ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' ' +
+             (x + r).toFixed(2) + ' ' + y.toFixed(2) + ' Z';
+        return d;
+    },
+
+
     // ========================================================================
     // 10.1. РАСКЛАДКА НА ЛИСТЕ («НА ЛИСТЕ С НАСЕЧКОЙ»)
     // ========================================================================
@@ -2214,14 +2378,32 @@ var WC = {
         var startX = margin + (sheetW - 2 * margin - blockW) / 2;
         var startY = margin + (sheetH - 2 * margin - blockH) / 2;
 
+        // Форма изделия: прямоугольник, произвольная или круг.
+        var shape = this.options.calculator.item_shape || 'rectangle';
+        var fill = 'rgba(11, 134, 97, 0.18)';
+
         for (var row = 0; row < layout.rows; row++) {
             for (var col = 0; col < layout.cols; col++) {
                 var x = PAD + (startX + col * (drawW + gap)) * scale;
                 var y = PAD + (startY + row * (drawH + gap)) * scale;
-                parts.push('<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" ' +
-                    'width="' + (drawW * scale).toFixed(2) + '" ' +
-                    'height="' + (drawH * scale).toFixed(2) + '" ' +
-                    'fill="rgba(11, 134, 97, 0.18)" stroke="#0B8661" stroke-width="0.5"/>');
+                var iw = drawW * scale;
+                var ih = drawH * scale;
+
+                if (shape === 'circle') {
+                    parts.push('<circle cx="' + (x + iw / 2).toFixed(2) + '" ' +
+                        'cy="' + (y + ih / 2).toFixed(2) + '" ' +
+                        'r="' + (Math.min(iw, ih) / 2).toFixed(2) + '" ' +
+                        'fill="' + fill + '" stroke="#0B8661" stroke-width="0.5"/>');
+                } else if (shape === 'freeform') {
+                    var path = this._wavyShapePath(x, y, iw, ih,
+                        Math.max(0.2, Math.min(iw, ih) * 0.04));
+                    parts.push('<path d="' + path + '" fill="' + fill +
+                        '" stroke="#0B8661" stroke-width="0.5"/>');
+                } else {
+                    parts.push('<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" ' +
+                        'width="' + iw.toFixed(2) + '" height="' + ih.toFixed(2) + '" ' +
+                        'fill="' + fill + '" stroke="#0B8661" stroke-width="0.5"/>');
+                }
             }
         }
 
