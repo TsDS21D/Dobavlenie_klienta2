@@ -91,6 +91,10 @@ var WC = {
             this._setupEmbeddedMode();
         }
 
+        // Схему выдачи «стопка» рисуем сразу по форме из шаблона,
+        // не дожидаясь ответа API: иначе мелькает прямоугольная стопка.
+        this.drawStackPreview();
+
         // Загружаем опции с сервера.
         this.loadOptions()
             .then(() => {
@@ -130,10 +134,6 @@ var WC = {
 
             // Рендерим форму.
             this.renderForm();
-
-            // Схема выдачи «стопка»: у круга и произвольной формы слои
-            // перерисовываются контуром изделия.
-            this.drawStackPreview();
         });
     },
 
@@ -288,9 +288,10 @@ var WC = {
         // ему нужны ссылки на row и inputs для варианта «Свой размер».
 
         // --- Ряд полей ширины/высоты (скрыт, если выбран пресет) ---
+        // У круга списка размеров нет: всегда видно одно поле «Диаметр».
         var row = document.createElement('div');
         row.className = 'wc-size-row';
-        if (hasPresets) row.classList.add('wc-hidden');
+        if (hasPresets && !isCircle) row.classList.add('wc-hidden');
 
         // ===== ЯЧЕЙКА ШИРИНЫ =====
         var wCell = document.createElement('div');
@@ -369,56 +370,58 @@ var WC = {
         field.appendChild(row);
 
         // --- Кастомный выпадающий список размера ---
-        var sizeOptions = [];
-        if (hasPresets) {
-            comp.size.presets.forEach(function (p, index) {
-                sizeOptions.push({
-                    value: 'preset_' + index,
-                    label: p.label,
-                    w: p.w,
-                    h: p.h,
+        // Только для не-круглых изделий: у круга вместо списка одно поле.
+        if (!isCircle) {
+            var sizeOptions = [];
+            if (hasPresets) {
+                comp.size.presets.forEach(function (p, index) {
+                    sizeOptions.push({
+                        value: 'preset_' + index,
+                        label: p.label,
+                        w: p.w,
+                        h: p.h,
+                    });
                 });
-            });
-        }
-        sizeOptions.push({ value: 'custom', label: 'Свой размер' });
-
-        var selectedSize = 'custom';
-        if (hasPresets) {
-            selectedSize = 'preset_0';
-            comp.size.presets.forEach(function (p, index) {
-                if (comp.default_size_preset_id && p.id === comp.default_size_preset_id) {
-                    selectedSize = 'preset_' + index;
-                }
-            });
-        }
-
-        var selfSize = this;
-        var sizeWidget = this._buildDropdown(
-            sizeOptions,
-            selectedSize,
-            function (value, opt) {
-                if (value === 'custom') {
-                    // Показываем поля ввода. Подставляем текущие значения,
-                    // чтобы клиент мог их сразу править.
-                    row.classList.remove('wc-hidden');
-                    wInput.value = selfSize.state[comp.id].width_mm;
-                    if (hInput) {
-                        hInput.value = selfSize.state[comp.id].height_mm;
-                    }
-                } else {
-                    // Пресет — берём ширину/высоту из опции.
-                    selfSize.state[comp.id].width_mm = opt.w;
-                    // У круга диаметр берём из ширины пресета.
-                    selfSize.state[comp.id].height_mm = isCircle ? opt.w : opt.h;
-                    // Скрываем поля (значения всё равно берутся из state).
-                    row.classList.add('wc-hidden');
-                    selfSize.updateSizePreview();
-                }
-                selfSize.markDirty();
-                selfSize.scheduleAutoRecalc();
             }
-        );
-        field.insertBefore(sizeWidget.container, row);
+            sizeOptions.push({ value: 'custom', label: 'Свой размер' });
+
+            var selectedSize = 'custom';
+            if (hasPresets) {
+                selectedSize = 'preset_0';
+                comp.size.presets.forEach(function (p, index) {
+                    if (comp.default_size_preset_id && p.id === comp.default_size_preset_id) {
+                        selectedSize = 'preset_' + index;
+                    }
+                });
+            }
+
+            var selfSize = this;
+            var sizeWidget = this._buildDropdown(
+                sizeOptions,
+                selectedSize,
+                function (value, opt) {
+                    if (value === 'custom') {
+                        // Показываем поля ввода. Подставляем текущие значения,
+                        // чтобы клиент мог их сразу править.
+                        row.classList.remove('wc-hidden');
+                        wInput.value = selfSize.state[comp.id].width_mm;
+                        if (hInput) {
+                            hInput.value = selfSize.state[comp.id].height_mm;
+                        }
+                    } else {
+                        // Пресет — берём ширину/высоту из опции.
+                        selfSize.state[comp.id].width_mm = opt.w;
+                        selfSize.state[comp.id].height_mm = opt.h;
+                        // Скрываем поля (значения всё равно берутся из state).
+                        row.classList.add('wc-hidden');
+                        selfSize.updateSizePreview();
+                    }
+                    selfSize.markDirty();
+                    selfSize.scheduleAutoRecalc();
+                }
+            );
+            field.insertBefore(sizeWidget.container, row);
+        }
 
         // Подсказка о допустимом диапазоне размеров.
         var hint = document.createElement('div');
@@ -2296,13 +2299,20 @@ var WC = {
      * Для прямоугольника ничего не делает — там схема уже верная.
      */
     drawStackPreview: function () {
+        var svg = document.getElementById('wc-stack-preview');
         var layers = document.getElementById('wc-stack-layers');
-        if (!layers) return;
+        if (!svg || !layers) return;
 
-        var shape = (this.options && this.options.calculator)
-            ? this.options.calculator.item_shape
-            : 'rectangle';
-        if (!shape || shape === 'rectangle') return;
+        // Форму берём из шаблона (data-shape), не дожидаясь ответа API:
+        // иначе на мгновение мелькает прямоугольная стопка.
+        var shape = svg.getAttribute('data-shape')
+            || (this.options && this.options.calculator
+                ? this.options.calculator.item_shape
+                : '');
+        if (!shape || shape === 'rectangle') {
+            svg.classList.remove('wc-stack--pending');
+            return;
+        }
 
         // Контур изделия в координатах листа (210 × 150), как в шаблоне.
         var localPath;
@@ -2343,6 +2353,9 @@ var WC = {
                 : 'matrix(0.4576 -0.09731 0.1648 0.3536 59.59 47.80)';
             icons.setAttribute('transform', iconsMatrix);
         }
+
+        // Схема перерисована — показываем её.
+        svg.classList.remove('wc-stack--pending');
     },
 
 

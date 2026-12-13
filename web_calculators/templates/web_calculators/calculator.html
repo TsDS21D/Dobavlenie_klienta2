@@ -29,23 +29,24 @@
             <h1 class="wc-title">{{ calculator.name }}</h1>
         </header>
 
+        {% if lineup_calculators|length > 1 %}
+        <!-- Варианты одной линейки: переключают калькуляторы.
+             Ряд стоит над всеми тремя блоками и занимает всю ширину. -->
+        <nav class="wc-lineup">
+            {% for item in lineup_calculators %}
+            <a href="{% url 'web_calculators:calculator' item.slug %}"
+               class="wc-lineup__item{% if item.id == calculator.id %} wc-lineup__item--active{% endif %}">
+                {{ item.lineup_label|default:item.name }}
+            </a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+
         <!-- Основной блок: слева форма, справа цена и превью. -->
         <div class="wc-layout">
 
             <!-- ЛЕВАЯ КОЛОНКА: форма заказа. -->
             <form class="wc-form" id="wc-form" autocomplete="off">
-
-                {% if lineup_calculators|length > 1 %}
-                <!-- Варианты одной линейки: переключают калькуляторы. -->
-                <nav class="wc-lineup">
-                    {% for item in lineup_calculators %}
-                    <a href="{% url 'web_calculators:calculator' item.slug %}"
-                       class="wc-lineup__item{% if item.id == calculator.id %} wc-lineup__item--active{% endif %}">
-                        {{ item.lineup_label|default:item.name }}
-                    </a>
-                    {% endfor %}
-                </nav>
-                {% endif %}
 
                 <!-- Контейнер, куда JS вставит компоненты (из options API). -->
                 <div id="wc-components-container">
@@ -112,7 +113,9 @@
                     <!-- Схема выдачи: наклейки отдаются отдельно, каждая на своём листе. -->
                     <div class="wc-delivery">
                         <svg viewBox="0 0 240 170" xmlns="http://www.w3.org/2000/svg"
-                             id="wc-stack-preview" aria-hidden="true" focusable="false">
+                             id="wc-stack-preview" data-shape="{{ calculator.item_shape }}"
+                             class="wc-stack{% if calculator.item_shape != 'rectangle' %} wc-stack--pending{% endif %}"
+                             aria-hidden="true" focusable="false">
                             <!-- Слои стопки. По умолчанию — прямоугольные листы;
                                  для круга и произвольной формы JS перерисовывает
                                  их тем же контуром, что и изделие. -->
