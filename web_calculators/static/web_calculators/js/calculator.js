@@ -1806,8 +1806,10 @@ var WC = {
             data.components.forEach(function (c) {
                 if (c.always_on_works && c.always_on_works.length) {
                     c.always_on_works.forEach(function (w) {
-                        if (w.trigger === 'always') alwaysOn.push(w.name);
-                        else if (w.trigger === 'lamination') laminationOn.push(w.name);
+                        // Количество повторов показываем рядом с названием: «Приладка плоттера × 2».
+                        var title = w.times > 1 ? w.name + ' × ' + w.times : w.name;
+                        if (w.trigger === 'always') alwaysOn.push(title);
+                        else if (w.trigger === 'lamination') laminationOn.push(title);
                     });
                 }
             });
@@ -1846,6 +1848,7 @@ var WC = {
                     quantityWorks.push({
                         name: w.name,
                         quantity: w.quantity || 1,
+                        times: w.times || 1,
                         cost: w.cost || 0,
                         component: c.name
                     });
@@ -1855,7 +1858,9 @@ var WC = {
                 html += '<div class="wc-result-details" style="margin-top: 0.5rem;">';
                 quantityWorks.forEach(function (qw) {
                     var costText = (Math.round(qw.cost * 100) / 100).toFixed(2).replace('.', ',') + ' ₽';
-                    var line = qw.name + ' × ' + qw.quantity + ' = ' + costText;
+                    var line = qw.name
+                        + (qw.times > 1 ? ' × ' + qw.times : '')
+                        + ' × ' + qw.quantity + ' = ' + costText;
                     html += '<div class="row"><span>' + line + '</span></div>';
                 });
                 html += '</div>';

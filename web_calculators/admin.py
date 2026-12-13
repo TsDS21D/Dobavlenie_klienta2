@@ -64,7 +64,7 @@ class WebCalculatorComponentWorkInline(NestedTabularInline):
     """
     model = WebCalculatorComponentWork
     extra = 1
-    fields = ('order', 'work', 'trigger', 'preview_effect', 'show_quantity',
+    fields = ('order', 'work', 'trigger', 'times', 'preview_effect', 'show_quantity',
               'quantity_label', 'quantity_hint')
     ordering = ('order', 'id')
     autocomplete_fields = ('work',)

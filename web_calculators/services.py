@@ -202,6 +202,7 @@ def get_options(calculator):
                 'id': cw.work.id,
                 'name': cw.work.name,
                 'trigger': cw.trigger,
+                'times': cw.times,
                 'preview_effect': cw.preview_effect,
                 'show_quantity': cw.show_quantity,
             }
@@ -219,6 +220,7 @@ def get_options(calculator):
                 quantity_works.append({
                     'id': cw.work.id,
                     'name': cw.work.name,
+                    'times': cw.times,
                     'default_quantity': 1,
                     'label': cw.quantity_label or DEFAULT_QUANTITY_LABEL,
                     'hint': _quantity_hint(cw),
@@ -573,6 +575,10 @@ def _calculate_component(calculator, comp, comp_in, circulation,
         cost = _calc_work_cost(
             work, Decimal(sheets_count), cuts_count, circulation, quantity=work_qty,
         )
+        # Количество повторов: две приладки плоттера — это одна работа
+        # с количеством повторов 2, стоимость удваивается.
+        if cw.times > 1:
+            cost = cost * cw.times
         works_cost += cost
 
         entry = {
@@ -580,6 +586,7 @@ def _calculate_component(calculator, comp, comp_in, circulation,
             'name': work.name,
             'cost': float(cost),
             'quantity': work_qty,
+            'times': cw.times,
             'trigger': cw.trigger,
             'preview_effect': cw.preview_effect,
             'show_quantity': cw.show_quantity,
