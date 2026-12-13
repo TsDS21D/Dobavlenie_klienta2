@@ -2308,6 +2308,14 @@ var WC = {
         var layers = document.getElementById('wc-stack-layers');
         if (!svg || !layers) return;
 
+        // «Стопка с полем»: наклейка с отступом от края и загнутым уголком.
+        var style = svg.getAttribute('data-style') || '';
+        if (style === 'stack_field') {
+            this.drawStackField();
+            svg.classList.remove('wc-stack--pending');
+            return;
+        }
+
         // Форму берём из шаблона (data-shape), не дожидаясь ответа API:
         // иначе на мгновение мелькает прямоугольная стопка.
         var shape = svg.getAttribute('data-shape')
@@ -2361,6 +2369,131 @@ var WC = {
 
         // Схема перерисована — показываем её.
         svg.classList.remove('wc-stack--pending');
+    },
+
+    /**
+     * Схема «Стопка с полем».
+     *
+     * Отрезанные листы в стопке; на верхнем листе — наклейка с отступом
+     * (полем) от края и загнутым уголком. Рисуется в координатах листа
+     * 210 × 150 и переводится в изометрию той же матрицей, что в шаблоне.
+     */
+    drawStackField: function () {
+        var layers = document.getElementById('wc-stack-layers');
+        if (!layers) return;
+
+        var matrix = 'matrix(0.586667 -0.124762 0.211333 0.453333 42.60 43.30)';
+
+        // Геометрия в координатах листа.
+        var out = { x: 8, y: 8, w: 194, h: 134, r: 10 };
+        var inner = { x: 22, y: 22, w: 166, h: 106, r: 8 };
+        var fold = 21;
+
+        var ax = inner.x + inner.w - fold;
+        var ay = inner.y;
+        var bx = inner.x + inner.w;
+        var by = inner.y + fold;
+
+        var outerPath = this._roundRectPath(out.x, out.y, out.w, out.h, out.r);
+        var stickerPath = this._stickerFieldPath(inner, fold);
+        var flapPath = this._foldFlapPath(ax, ay, bx, by, fold);
+
+        function sheet(inner_markup, index) {
+            return '<g transform="translate(' + (0.3 * index).toFixed(1) + ' ' +
+                (5.2 * index).toFixed(1) + ')">' +
+                '<g transform="' + matrix + '">' + inner_markup + '</g></g>';
+        }
+
+        var parts = [];
+        parts.push(
+            '<defs>' +
+            '<linearGradient id="wc-stack-flap-grad" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#e9f0ec"/>' +
+            '<stop offset="1" stop-color="#ffffff"/>' +
+            '</linearGradient>' +
+            '<filter id="wc-stack-flap-shadow" x="-40%" y="-40%" width="180%" height="180%">' +
+            '<feGaussianBlur stdDeviation="0.9"/>' +
+            '</filter>' +
+            '</defs>'
+        );
+
+        // Нижние листы стопки.
+        for (var i = 7; i >= 1; i--) {
+            parts.push(sheet(
+                '<path d="' + outerPath + '" fill="#ffffff" stroke="#c9d3ce" ' +
+                'stroke-width="1.2" stroke-linejoin="round"/>', i
+            ));
+        }
+
+        // Верхний лист: подложка, наклейка с полем и загнутый уголок.
+        var top = [];
+        top.push('<path d="' + outerPath + '" fill="#fafcfb" stroke="#c9d3ce" ' +
+            'stroke-width="1.4" stroke-linejoin="round"/>');
+        top.push('<path d="' + stickerPath + '" fill="#edf4f0" stroke="#8fc4ac" ' +
+            'stroke-width="1.2" stroke-linejoin="round"/>');
+        // Тень под уголком.
+        top.push('<path d="' + flapPath + '" fill="rgba(120, 136, 128, 0.35)" ' +
+            'filter="url(#wc-stack-flap-shadow)" transform="translate(-1.2 1.8)"/>');
+        // Сам уголок.
+        top.push('<path d="' + flapPath + '" fill="url(#wc-stack-flap-grad)" ' +
+            'stroke="#cdd6d1" stroke-width="0.8" stroke-linejoin="round"/>');
+        // Линия сгиба — очень светлая, под уголком её не видно.
+        top.push('<path d="M ' + ax + ' ' + ay + ' L ' + bx + ' ' + by + '" ' +
+            'fill="none" stroke="#d3dbd6" stroke-width="0.8"/>');
+        parts.push(sheet(top.join(''), 0));
+
+        layers.innerHTML = parts.join('');
+
+        // Иконки уменьшаем, чтобы они не выходили за насечку и за уголок.
+        var icons = document.getElementById('wc-stack-icons');
+        if (icons) {
+            icons.setAttribute('transform', 'matrix(0.3300 -0.0700 0.1186 0.2543 74.00 52.00)');
+        }
+    },
+
+    /** Путь скруглённого прямоугольника в координатах листа. */
+    _roundRectPath: function (x, y, w, h, r) {
+        return 'M ' + (x + r) + ' ' + y +
+            ' H ' + (x + w - r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + (x + w) + ' ' + (y + r) +
+            ' V ' + (y + h - r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + (x + w - r) + ' ' + (y + h) +
+            ' H ' + (x + r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + x + ' ' + (y + h - r) +
+            ' V ' + (y + r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + (x + r) + ' ' + y +
+            ' Z';
+    },
+
+    /**
+     * Путь наклейки: правый верхний угол срезан по линии сгиба,
+     * остальные углы скруглены.
+     */
+    _stickerFieldPath: function (box, fold) {
+        var x = box.x, y = box.y, w = box.w, h = box.h, r = box.r;
+        var ax = x + w - fold;
+        var bx = x + w;
+        var by = y + fold;
+        return 'M ' + (x + r) + ' ' + y +
+            ' H ' + ax +
+            ' L ' + bx + ' ' + by +
+            ' V ' + (y + h - r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + (x + w - r) + ' ' + (y + h) +
+            ' H ' + (x + r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + x + ' ' + (y + h - r) +
+            ' V ' + (y + r) +
+            ' A ' + r + ' ' + r + ' 0 0 1 ' + (x + r) + ' ' + y +
+            ' Z';
+    },
+
+    /** Путь загнутого уголка: две плавные дуги от верхней кромки к правой. */
+    _foldFlapPath: function (ax, ay, bx, by, fold) {
+        var cx = bx - fold * 0.98;
+        var cy = ay + fold * 0.98;
+        return 'M ' + ax + ' ' + ay +
+            ' Q ' + (ax + 4) + ' ' + (ay + fold * 0.30) + ' ' + cx + ' ' + cy +
+            ' Q ' + (cx + fold * 0.30) + ' ' + (cy + 4) + ' ' + bx + ' ' + by +
+            ' Z';
     },
 
 

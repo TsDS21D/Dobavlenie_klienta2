@@ -20,7 +20,7 @@
     <!-- ==================== ОСНОВНОЙ КОНТЕЙНЕР ==================== -->
     <!-- wc-page--stack — компактное превью и схема выдачи (наклейки),
          wc-page--sheet — компактное превью и раскладка на листе с насечкой. -->
-    <div class="wc-page{% if calculator.preview_style == 'stack' %} wc-page--stack{% elif calculator.preview_style == 'sheet' %} wc-page--sheet{% endif %}">
+    <div class="wc-page{% if calculator.preview_style == 'stack' or calculator.preview_style == 'stack_field' %} wc-page--stack{% elif calculator.preview_style == 'sheet' %} wc-page--sheet{% endif %}">
 
         <!-- Шапка: логотип и название калькулятора. -->
         <header class="wc-header">
@@ -109,12 +109,13 @@
                     </div>
                     {% endif %}
 
-                    {% if calculator.preview_style == 'stack' %}
+                    {% if calculator.preview_style == 'stack' or calculator.preview_style == 'stack_field' %}
                     <!-- Схема выдачи: наклейки отдаются отдельно, каждая на своём листе. -->
                     <div class="wc-delivery">
                         <svg viewBox="0 0 240 170" xmlns="http://www.w3.org/2000/svg"
                              id="wc-stack-preview" data-shape="{{ calculator.item_shape }}"
-                             class="wc-stack{% if calculator.item_shape != 'rectangle' %} wc-stack--pending{% endif %}"
+                             data-style="{{ calculator.preview_style }}"
+                             class="wc-stack{% if calculator.preview_style == 'stack_field' or calculator.item_shape != 'rectangle' %} wc-stack--pending{% endif %}"
                              aria-hidden="true" focusable="false">
                             <!-- Слои стопки. По умолчанию — прямоугольные листы;
                                  для круга и произвольной формы JS перерисовывает
