@@ -234,6 +234,11 @@ class WebCalculatorAdmin(NestedModelAdmin):
         ('Основное', {
             'fields': ('name', 'slug', 'product_type', 'preview_style', 'comment', 'order', 'is_active'),
         }),
+        ('Линейка', {
+            'fields': ('lineup', 'lineup_label'),
+            'description': 'Калькуляторы с одинаковой меткой показываются друг другу '
+                           'кнопками над формой. Подпись варианта — надпись на кнопке.',
+        }),
         ('Тираж', {
             'fields': (
                 'min_circulation',

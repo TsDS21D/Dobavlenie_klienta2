@@ -35,6 +35,18 @@
             <!-- ЛЕВАЯ КОЛОНКА: форма заказа. -->
             <form class="wc-form" id="wc-form" autocomplete="off">
 
+                {% if lineup_calculators|length > 1 %}
+                <!-- Варианты одной линейки: переключают калькуляторы. -->
+                <nav class="wc-lineup">
+                    {% for item in lineup_calculators %}
+                    <a href="{% url 'web_calculators:calculator' item.slug %}"
+                       class="wc-lineup__item{% if item.id == calculator.id %} wc-lineup__item--active{% endif %}">
+                        {{ item.lineup_label|default:item.name }}
+                    </a>
+                    {% endfor %}
+                </nav>
+                {% endif %}
+
                 <!-- Контейнер, куда JS вставит компоненты (из options API). -->
                 <div id="wc-components-container">
                     <!-- JS рендерит здесь по одному блоку на каждый компонент. -->

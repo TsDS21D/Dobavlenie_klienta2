@@ -60,8 +60,20 @@ def web_calculator_view(request, slug):
     более точный современный способ указать, кто может встраивать страницу.
     """
     calculator = get_object_or_404(WebCalculator, slug=slug, is_active=True)
+
+    # Кнопки-варианты одной линейки (например: прямоугольные / произвольные / круглые).
+    lineup_calculators = []
+    if calculator.lineup:
+        lineup_calculators = list(
+            WebCalculator.objects
+            .filter(lineup=calculator.lineup, is_active=True)
+            .order_by('order', 'id')
+        )
+
     response = render(request, 'web_calculators/calculator.html', {
         'calculator': calculator,
+        # Калькуляторы той же линейки: шаблон рисует из них кнопки над формой.
+        'lineup_calculators': lineup_calculators,
         # Кнопки действий (создать просчёт, шаблон, заказ) показываем
         # только сотрудникам: сама страница нужна и клиентам в iframe
         # на bukva-a.ru, но действия доступны только в ИС.
