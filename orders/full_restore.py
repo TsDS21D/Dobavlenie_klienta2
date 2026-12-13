@@ -39,6 +39,17 @@ STATUS_URL = '/orders/api/full-restore-status/'
 # Сколько хранить папку media_prev_*.
 MEDIA_PREV_LIFETIME = timedelta(hours=24)
 
+# Защита от «зависшего» статуса. Если процесс восстановления упал сразу
+# (например, при импорте настроек), состояние остаётся 'starting'.
+# Чтобы приложение не висело в обслуживании вечно, такой статус считаем
+# устаревшим через 2 минуты. Рабочий 'running' — через час.
+STALE_STARTING = timedelta(minutes=2)
+STALE_RUNNING = timedelta(minutes=60)
+
+# Windows: локальная машина. Здесь нет systemd, а соединения с базой
+# не убиваем — службу перезапускать нечем, и они остаются рабочими.
+IS_WINDOWS = sys.platform.startswith('win')
+
 
 # ---------------------------------------------------------------------------
 # СТАТУС
@@ -70,7 +81,43 @@ def write_status(**fields):
 
 def is_maintenance():
     """Идёт ли восстановление прямо сейчас (режим обслуживания)."""
-    return read_status().get('state') in ('starting', 'running')
+    data = read_status()
+    state = data.get('state')
+    if state not in ('starting', 'running'):
+        return False
+
+    age = _status_age()
+    if age is None:
+        return False
+    limit = STALE_STARTING if state == 'starting' else STALE_RUNNING
+    return age <= limit
+
+
+def _status_age():
+    """Сколько секунд назад статус обновлялся (None — файла нет)."""
+    try:
+        return datetime.now() - datetime.fromtimestamp(status_path().stat().st_mtime)
+    except OSError:
+        return None
+
+
+def status_for_ui():
+    """
+    Статус для интерфейса. Зависший 'starting' показываем как ошибку,
+    чтобы оверлей не крутился бесконечно.
+    """
+    data = read_status()
+    if data.get('state') == 'starting':
+        age = _status_age()
+        if age is not None and age > STALE_STARTING:
+            data = dict(data)
+            data['state'] = 'failed'
+            data['step'] = 'Ошибка'
+            data['error'] = (
+                'Процесс восстановления не запустился. '
+                'Проверьте файл backups_tmp/restore_*.log на сервере.'
+            )
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -124,15 +171,16 @@ def validate_archive(zip_path):
 
 def spawn_restore(zip_path, include_media, job):
     """
-    Запускает восстановление отдельным юнитом systemd — вне cgroup daphne,
-    чтобы процесс мог перезапустить службу и не был убит вместе с ней.
+    Запускает восстановление отдельным процессом.
+
+    На сервере (Linux + systemd) — через systemd-run: юнит живёт вне cgroup
+    daphne, поэтому может перезапустить службу и не быть убитым вместе с ней.
+
+    На локальной машине (Windows, без systemd) — обычный отдельный процесс
+    с записью вывода в backups_tmp/restore_<job>.log.
     """
     manage_py = Path(settings.BASE_DIR) / 'manage.py'
-    cmd = [
-        'systemd-run',
-        '--unit=beauty-restore-%s' % job,
-        '--collect',
-        '--working-directory=%s' % settings.BASE_DIR,
+    args = [
         sys.executable,
         str(manage_py),
         'restore_full_backup',
@@ -140,9 +188,44 @@ def spawn_restore(zip_path, include_media, job):
         '--job', job,
         '--files', '1' if include_media else '0',
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    if result.returncode != 0:
-        raise RuntimeError((result.stderr or result.stdout or '').strip()[:1000])
+
+    systemd_run = shutil.which('systemd-run')
+    if systemd_run and not IS_WINDOWS:
+        cmd = [
+            systemd_run,
+            '--unit=beauty-restore-%s' % job,
+            '--collect',
+            '--working-directory=%s' % settings.BASE_DIR,
+        ] + args
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or '').strip()[:1000])
+        return
+
+    # Без systemd: отдельный процесс, который переживёт текущий запрос.
+    log_path = backup_dir() / ('restore_%s.log' % job)
+    log_file = open(log_path, 'ab')
+
+    # Ребёнок пишет вывод в файл: без этих переменных Python возьмёт
+    # кодировку консоли (на русской Windows — cp1251) и упадёт на эмодзи
+    # в settings.py ещё до старта команды.
+    env = os.environ.copy()
+    env['PYTHONUTF8'] = '1'
+    env['PYTHONIOENCODING'] = 'utf-8'
+
+    kwargs = {
+        'cwd': str(settings.BASE_DIR),
+        'stdout': log_file,
+        'stderr': subprocess.STDOUT,
+        'env': env,
+    }
+    if IS_WINDOWS:
+        kwargs['creationflags'] = (
+            subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+        )
+    else:
+        kwargs['start_new_session'] = True
+    subprocess.Popen(args, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -313,8 +396,12 @@ def perform_restore(zip_path, include_media=True, job=''):
             with zf.open('db.dump') as src, open(dump_path, 'wb') as dst:
                 shutil.copyfileobj(src, dst)
 
-        write_status(step='Отключение сессий базы')
-        _terminate_sessions()
+        if not IS_WINDOWS:
+            # На сервере чужие соединения мешают DROP TABLE.
+            # Локально их не трогаем: после восстановления они остаются
+            # рабочими, перезапуск службы не нужен.
+            write_status(step='Отключение сессий базы')
+            _terminate_sessions()
         connection.close()
 
         write_status(step='Восстановление базы')
@@ -356,11 +443,13 @@ def perform_restore(zip_path, include_media=True, job=''):
         )
         return False, [str(exc)]
     finally:
-        # Перезапускаем службу: соединения с базой убиты, файлы заменены.
-        try:
-            subprocess.run(
-                ['systemctl', 'restart', 'daphne-beauty'],
-                capture_output=True, timeout=120,
-            )
-        except Exception:
-            pass
+        if not IS_WINDOWS:
+            # На сервере соединения с базой убиты — перезапускаем службу.
+            # На локальной машине systemd нет, перезапуск не нужен.
+            try:
+                subprocess.run(
+                    ['systemctl', 'restart', 'daphne-beauty'],
+                    capture_output=True, timeout=120,
+                )
+            except Exception:
+                pass

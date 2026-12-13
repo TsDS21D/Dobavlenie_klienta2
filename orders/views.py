@@ -2131,7 +2131,13 @@ def download_backup(request):
 
 from .backup_utils import create_backup_zip, restore_from_zip
 from .full_backup import backup_dir, create_full_backup_zip
-from .full_restore import is_maintenance, read_status, spawn_restore, validate_archive, write_status
+from .full_restore import (
+    is_maintenance,
+    spawn_restore,
+    status_for_ui,
+    validate_archive,
+    write_status,
+)
 
 
 @login_required
@@ -2241,7 +2247,7 @@ def api_full_restore_status(request):
     заменяется, сессии недоступны), но защищён одноразовым job-токеном.
     """
     job = request.GET.get('job', '')
-    data = read_status()
+    data = status_for_ui()
     if not data or not job or data.get('job') != job:
         return JsonResponse({'success': False, 'error': 'Задание не найдено'}, status=404)
     return JsonResponse({'success': True, 'status': data})
