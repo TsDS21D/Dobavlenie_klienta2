@@ -359,6 +359,22 @@
         </button>
     </div>
 
+    <!-- ПАНЕЛЬ БЭКАПОВ: ПОЛНАЯ КОПИЯ (БАЗА + ФАЙЛЫ) -->
+    <div class="nav-panel nav-backup-full-db backup-panel-content" style="display: none; flex-direction: column; align-items: stretch; padding: 10px;">
+        <div style="font-size: 0.8rem; color: #0B8661; margin-bottom: 8px; text-align: center;">Полная копия (база + файлы)</div>
+        <label style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: #555; margin-bottom: 6px; cursor: pointer;">
+            <input type="checkbox" id="full-backup-include-files" checked>
+            Включать файлы
+        </label>
+        <a href="{% url 'orders:download_full_backup' %}"
+           id="btn-download-full-backup"
+           data-url="{% url 'orders:download_full_backup' %}"
+           class="nav-btn"
+           style="background: #eaf6ef; color: #0B8661; border: 1px solid #0B8661; font-size: 0.75rem; padding: 5px 8px; text-align: center; text-decoration: none;">
+            Скачать
+        </a>
+    </div>
+
     <!-- СКРЫВАЕМЫЕ ПАНЕЛИ СТАРОГО ИНТЕРФЕЙСА -->
     <!-- Панель калькулятора -->
     <div class="nav-panel nav-calculator backup-panel-content" style="display: none;">
@@ -539,6 +555,17 @@
             toast.style.transition = 'opacity 0.3s ease';
             setTimeout(() => toast.remove(), 300);
         }, 4000);
+    }
+
+    // Скачивание полной копии (база + файлы)
+    const fullBackupLink = document.getElementById('btn-download-full-backup');
+    if (fullBackupLink) {
+        fullBackupLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            const includeFiles = document.getElementById('full-backup-include-files').checked;
+            showBackupToast('Готовим полную копию — это может занять около минуты…', 'success');
+            window.location.href = this.dataset.url + '?files=' + (includeFiles ? '1' : '0');
+        });
     }
 
     // Открытие модалки

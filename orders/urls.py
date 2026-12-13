@@ -221,6 +221,14 @@ urlpatterns = [
         views.download_backup,
         name='download_backup',
     ),
+    # GET /orders/api/download-full-backup/
+    # Полная копия: дамп базы (pg_dump) + файлы media + манифест.
+    # ?files=0 — без файлов.
+    path(
+        'api/download-full-backup/',
+        views.download_full_backup,
+        name='download_full_backup',
+    ),
     # POST /orders/api/restore-backup/
     path(
         'api/restore-backup/',

@@ -53,3 +53,5 @@ docs_append/
 # Старые служебные файлы в корне, к коду не относятся.
 payload.json
 replit.md
+# Временные файлы полных копий (база + media).
+backups_tmp/

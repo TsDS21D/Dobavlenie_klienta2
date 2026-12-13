@@ -2130,6 +2130,36 @@ def download_backup(request):
         return JsonResponse({'success': False, 'error': f'Ошибка создания бэкапа: {e}'}, status=500)
 
 from .backup_utils import create_backup_zip, restore_from_zip
+from .full_backup import create_full_backup_zip
+
+
+@login_required
+@require_GET
+def download_full_backup(request):
+    """
+    Полная копия системы: дамп базы (pg_dump) + файлы media + манифест.
+
+    Параметр ?files=0 — без файлов, только база и манифест.
+    """
+    include_media = request.GET.get('files', '1') != '0'
+    try:
+        zip_path, _manifest = create_full_backup_zip(include_media=include_media)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JsonResponse(
+            {'success': False, 'error': f'Ошибка создания полной копии: {e}'},
+            status=500,
+        )
+
+    # Отдаём файл потоком; временный ZIP удалится при следующей уборке
+    # (cleanup_old_files) — сразу после отправки удалять нельзя.
+    return FileResponse(
+        open(zip_path, 'rb'),
+        as_attachment=True,
+        filename=zip_path.name,
+        content_type='application/zip',
+    )
 
 @login_required
 @require_POST
