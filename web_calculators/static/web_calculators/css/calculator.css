@@ -1445,8 +1445,33 @@ body.wc-embedded .wc-header {
    Кнопки линейки ведут на другую страницу того же сайта. В браузерах
    с поддержкой View Transitions переход анимируется кроссфейдом —
    без белой вспышки и рывка вёрстки. Остальные браузеры открывают
-   страницу как обычно, правило для них ничего не меняет.
+   страницу как обычно, правила для них ничего не меняют.
 */
 @view-transition {
     navigation: auto;
+}
+
+/* Шапка и ряд кнопок остаются на месте: они не растворяются вместе
+   с содержимым, поэтому переход выглядит спокойнее. */
+.wc-header {
+    view-transition-name: wc-header;
+}
+
+.wc-lineup {
+    view-transition-name: wc-lineup;
+}
+
+/* Сам кроссфейд делаем длиннее и мягче (по умолчанию ~0,25 с, ease). */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.42s;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+::view-transition-old(wc-header),
+::view-transition-new(wc-header),
+::view-transition-old(wc-lineup),
+::view-transition-new(wc-lineup) {
+    animation-duration: 0.42s;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
