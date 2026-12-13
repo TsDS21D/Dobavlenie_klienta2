@@ -38,6 +38,25 @@ COMBO_TEXTS = {
     'bw_duplex':    'ч/б двусторонняя',
 }
 
+# Название и подсказка поля «Количество» по умолчанию. В админке у связки
+# «компонент ↔ работа» можно задать свои (quantity_label, quantity_hint);
+# здесь — значения, если они не заполнены.
+DEFAULT_QUANTITY_LABEL = 'Количество макетов'
+DEFAULT_QUANTITY_HINT = (
+    'Количество уникальных макетов в тираже. '
+    'Если у вас 200 одинаковых визиток — это 1 макет. '
+    'Если по 100 шт. с разными данными для двух человек — это 2 макета.'
+)
+
+
+def _quantity_hint(link):
+    """Подсказка к полю количества: своя, стандартная или никакой."""
+    if link.quantity_hint:
+        return link.quantity_hint
+    if not link.quantity_label:
+        return DEFAULT_QUANTITY_HINT
+    return ''
+
 # ===== ИМПОРТЫ DJANGO =====
 from django.db import transaction
 
@@ -195,11 +214,14 @@ def get_options(calculator):
 
             # Работы, для которых в калькуляторе нужна строка «Количество».
             # Отдельный список — JS рендерит по нему отдельный подблок.
+            # Подпись и подсказку можно задать свои на связке компонент ↔ работа.
             if cw.show_quantity:
                 quantity_works.append({
                     'id': cw.work.id,
                     'name': cw.work.name,
                     'default_quantity': 1,
+                    'label': cw.quantity_label or DEFAULT_QUANTITY_LABEL,
+                    'hint': _quantity_hint(cw),
                 })
 
         # Пресеты размеров.
@@ -1657,7 +1679,10 @@ def build_webcalc_properties(calculator, payload, mass_g=None):
         work_quantities = comp_in.get('work_quantities') or {}
 
         rounded = False
-        layouts_qty = 1
+        # Количество по каждому полю: подпись → наибольшее значение.
+        # Подписи берутся из связки (quantity_label), по умолчанию —
+        # «Количество макетов».
+        quantity_by_label = {}
 
         for cw in comp.works.all().select_related('work'):
             is_on = (
@@ -1671,8 +1696,8 @@ def build_webcalc_properties(calculator, payload, mass_g=None):
                 rounded = True
             if cw.show_quantity:
                 qty = int(work_quantities.get(str(cw.work_id), 1) or 1)
-                if qty > layouts_qty:
-                    layouts_qty = qty
+                label = cw.quantity_label or DEFAULT_QUANTITY_LABEL
+                quantity_by_label[label] = max(quantity_by_label.get(label, 1), qty)
 
         if rounded:
             properties_list.append({
@@ -1681,11 +1706,13 @@ def build_webcalc_properties(calculator, payload, mass_g=None):
                 'value': 'да',
             })
 
-        if layouts_qty > 1:
+        for label, qty in quantity_by_label.items():
+            if qty <= 1:
+                continue
             properties_list.append({
-                'name': f'{prefix}Количество макетов',
+                'name': f'{prefix}{label}',
                 'type': 'string',
-                'value': str(layouts_qty),
+                'value': str(qty),
             })
 
     mass_text = _mass_text(mass_g)

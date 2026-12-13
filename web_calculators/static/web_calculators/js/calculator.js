@@ -1044,20 +1044,24 @@ var WC = {
             row.className = 'wc-quantity-row';
             row.style.marginBottom = '0.6rem';
 
-            // Подпись + иконка «?».
+            // Подпись + иконка «?». Название и подсказку задаёт админка
+            // (у связки компонент ↔ работа); по умолчанию — «Количество макетов».
             var labelLine = document.createElement('div');
             labelLine.className = 'wc-quantity-label-line';
 
             var label = document.createElement('label');
-            label.textContent = 'Количество макетов';
+            label.textContent = qw.label || 'Количество макетов';
             labelLine.appendChild(label);
 
-            // Иконка «?» — по клику показывает/скрывает подсказку.
-            var hintIcon = document.createElement('span');
-            hintIcon.className = 'wc-quantity-hint-icon';
-            hintIcon.textContent = '?';
-            hintIcon.title = 'Что это?';
-            labelLine.appendChild(hintIcon);
+            // Иконка «?» — только если для поля задана подсказка.
+            var hintIcon = null;
+            if (qw.hint) {
+                hintIcon = document.createElement('span');
+                hintIcon.className = 'wc-quantity-hint-icon';
+                hintIcon.textContent = '?';
+                hintIcon.title = 'Что это?';
+                labelLine.appendChild(hintIcon);
+            }
 
             row.appendChild(labelLine);
 
@@ -1138,21 +1142,21 @@ var WC = {
             // Клик по «?» — toggle подсказки. Перед открытием
             // закрываем все остальные открытые подсказки во всех строках,
             // чтобы не было нескольких тултипов одновременно.
-            hintIcon.addEventListener('click', function (e) {
-                e.stopPropagation();
-                var wasOpen = !!row.querySelector('.wc-field-hint');
-                document.querySelectorAll('.wc-quantity-row .wc-field-hint').forEach(function (h) {
-                    if (h.parentNode) h.parentNode.removeChild(h);
-                });
-                if (wasOpen) return;    // повторный клик — просто закрыли
+            if (hintIcon) {
+                hintIcon.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    var wasOpen = !!row.querySelector('.wc-field-hint');
+                    document.querySelectorAll('.wc-quantity-row .wc-field-hint').forEach(function (h) {
+                        if (h.parentNode) h.parentNode.removeChild(h);
+                    });
+                    if (wasOpen) return;    // повторный клик — просто закрыли
 
-                var hint = document.createElement('div');
-                hint.className = 'wc-field-hint';
-                hint.textContent = 'Количество уникальных макетов в тираже. ' +
-                    'Если у вас 200 одинаковых визиток — это 1 макет. ' +
-                    'Если по 100 шт. с разными данными для двух человек — это 2 макета.';
-                row.appendChild(hint);
-            });
+                    var hint = document.createElement('div');
+                    hint.className = 'wc-field-hint';
+                    hint.textContent = qw.hint;
+                    row.appendChild(hint);
+                });
+            }
 
 
 
