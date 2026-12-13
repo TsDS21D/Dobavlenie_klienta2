@@ -2015,6 +2015,9 @@ var WC = {
         var shape = this.options.calculator.item_shape || 'rectangle';
         if (shape !== 'rectangle') {
             this._drawShapePreview(w, h, shape);
+            // Раскладку на листе тоже перерисовываем: у круга и произвольной
+            // формы изделия рисуются этими же формами.
+            this.drawSheetPreview();
             return;
         }
 
