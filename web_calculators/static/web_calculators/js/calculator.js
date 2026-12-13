@@ -2392,6 +2392,8 @@ var WC = {
         var inner = { x: 22, y: 22, w: 166, h: 106, r: 8 };
 
         var outerPath, stickerPath;
+        var sheetFill = '#ffffff';
+        var iconsMatrix = 'matrix(0.3300 -0.0700 0.1186 0.2543 74.00 52.00)';
 
         // Прямоугольная форма — как в утверждённом варианте: с загнутым уголком.
         var fold = 21;
@@ -2401,6 +2403,36 @@ var WC = {
             // Волнистые контуры: и лист, и наклейка с полем, без уголка.
             outerPath = this._softShapePath(out.x, out.y, out.w, out.h);
             stickerPath = this._softShapePath(inner.x, inner.y, inner.w, inner.h);
+        } else if (shape === 'circle') {
+            // Круглые листы с полем и маленьким отогнутым краешком.
+            var ccx = 105;
+            var ccy = 75;
+            var rOut = 67;
+            var rIn = 53;
+
+            outerPath = this._circlePath(ccx, ccy, rOut);
+            stickerPath = this._circlePath(ccx, ccy, rIn);
+
+            // Краешек: дуга по краю наклейки и хорда внутрь.
+            var a0 = -78 * Math.PI / 180;
+            var a1 = -30 * Math.PI / 180;
+            var p0x = ccx + rIn * Math.cos(a0);
+            var p0y = ccy + rIn * Math.sin(a0);
+            var p1x = ccx + rIn * Math.cos(a1);
+            var p1y = ccy + rIn * Math.sin(a1);
+            var am = (a0 + a1) / 2;
+            var mx = ccx + rIn * Math.cos(am);
+            var my = ccy + rIn * Math.sin(am);
+            var ctrlX = mx + (ccx - mx) * 0.22;
+            var ctrlY = my + (ccy - my) * 0.22;
+
+            flapPath = 'M ' + p0x.toFixed(2) + ' ' + p0y.toFixed(2) +
+                ' A ' + rIn + ' ' + rIn + ' 0 0 1 ' + p1x.toFixed(2) + ' ' + p1y.toFixed(2) +
+                ' Q ' + ctrlX.toFixed(2) + ' ' + ctrlY.toFixed(2) + ' ' +
+                p0x.toFixed(2) + ' ' + p0y.toFixed(2) + ' Z';
+
+            // Рисунок для круга меньше: он должен лежать внутри насечки.
+            iconsMatrix = 'matrix(0.15253 -0.03244 0.05495 0.11787 101.22 58.49)';
         } else {
             ax = inner.x + inner.w - fold;
             ay = inner.y;
@@ -2411,6 +2443,7 @@ var WC = {
             stickerPath = this._stickerFieldPath(inner, fold);
             flapPath = this._foldFlapPath(ax, ay, bx, by, fold);
             creasePath = 'M ' + ax + ' ' + ay + ' L ' + bx + ' ' + by;
+            sheetFill = '#fafcfb';
         }
 
         function sheet(inner_markup, index) {
@@ -2446,7 +2479,7 @@ var WC = {
         // Верхний лист.
         var top = [];
         if (flapPath) {
-            top.push('<path d="' + outerPath + '" fill="#fafcfb" stroke="#c9d3ce" ' +
+            top.push('<path d="' + outerPath + '" fill="' + sheetFill + '" stroke="#c9d3ce" ' +
                 'stroke-width="1.4" stroke-linejoin="round"/>');
             top.push('<path d="' + stickerPath + '" fill="#edf4f0" stroke="#8fc4ac" ' +
                 'stroke-width="1.2" stroke-linejoin="round"/>');
@@ -2456,11 +2489,13 @@ var WC = {
             // Сам уголок.
             top.push('<path d="' + flapPath + '" fill="url(#wc-stack-flap-grad)" ' +
                 'stroke="#cdd6d1" stroke-width="0.8" stroke-linejoin="round"/>');
-            // Линия сгиба — очень светлая, под уголком её не видно.
-            top.push('<path d="' + creasePath + '" ' +
-                'fill="none" stroke="#d3dbd6" stroke-width="0.8"/>');
+            // Линия сгиба — только у прямоугольной формы.
+            if (creasePath) {
+                top.push('<path d="' + creasePath + '" ' +
+                    'fill="none" stroke="#d3dbd6" stroke-width="0.8"/>');
+            }
         } else {
-            top.push('<path d="' + outerPath + '" fill="#ffffff" stroke="#c9d3ce" ' +
+            top.push('<path d="' + outerPath + '" fill="' + sheetFill + '" stroke="#c9d3ce" ' +
                 'stroke-width="1.4" stroke-linejoin="round"/>');
             top.push('<path d="' + stickerPath + '" fill="#edf4f0" stroke="#8fc4ac" ' +
                 'stroke-width="1.2" stroke-linejoin="round"/>');
@@ -2473,8 +2508,15 @@ var WC = {
         // Иконки уменьшаем, чтобы они не выходили за насечку и за уголок.
         var icons = document.getElementById('wc-stack-icons');
         if (icons) {
-            icons.setAttribute('transform', 'matrix(0.3300 -0.0700 0.1186 0.2543 74.00 52.00)');
+            icons.setAttribute('transform', iconsMatrix);
         }
+    },
+
+    /** Путь круга в координатах листа (две дуги). */
+    _circlePath: function (cx, cy, r) {
+        return 'M ' + (cx - r) + ' ' + cy +
+            ' a ' + r + ' ' + r + ' 0 1 0 ' + (2 * r) + ' 0' +
+            ' a ' + r + ' ' + r + ' 0 1 0 ' + (-2 * r) + ' 0 Z';
     },
 
     /** Путь скруглённого прямоугольника в координатах листа. */
