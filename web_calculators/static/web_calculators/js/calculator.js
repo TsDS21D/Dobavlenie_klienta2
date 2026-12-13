@@ -2183,8 +2183,8 @@ var WC = {
                        '" text-anchor="middle" font-size="11" fill="' + dimColor + '">Ø ' +
                        Math.round(w) + ' мм</text>');
         } else {
-            // Произвольная форма: скруглённые углы и лёгкая волна по контуру.
-            var path = this._wavyShapePath(x, y, rw, rh, Math.max(1.2, Math.min(rw, rh) * 0.03));
+            // Произвольная форма: силуэт росчерка из логотипа.
+            var path = this._logoShapePath(x, y, rw, rh);
             parts.push('<path d="' + path + '" fill="#eaf6ef" stroke="#0B8661" stroke-width="1.5"/>');
 
             // Размерные линии — как у прямоугольника.
@@ -2224,46 +2224,61 @@ var WC = {
     },
 
     /**
-     * Путь «произвольной формы»: скруглённые углы и лёгкая волна
-     * по каждой стороне. Только для отрисовки — на расчёт не влияет.
+     * Контур «произвольной формы» — силуэт росчерка из логотипа.
+     *
+     * Точки сняты с логотипа и заданы в системе 100 × 36.5 (его пропорции).
+     * В габарит изделия силуэт вписывается с сохранением пропорций
+     * и ставится по центру — поэтому зазор между изделиями не съедается.
+     * На расчёт не влияет.
      */
-    _wavyShapePath: function (x, y, w, h, amp) {
-        var r = Math.min(w, h) * 0.12;
+    _LOGO_OUTLINE: [
+        [30.23, 0.00], [37.03, 1.01], [39.29, 3.02], [40.55, 6.29],
+        [51.39, 1.01], [52.64, 6.29], [50.38, 12.84], [50.63, 19.88],
+        [51.89, 22.65], [54.16, 24.92], [56.68, 25.92], [67.51, 26.18],
+        [75.57, 24.92], [89.42, 21.65], [99.24, 18.37], [100.00, 18.88],
+        [100.00, 21.14], [98.24, 25.42], [93.20, 30.20], [86.40, 33.47],
+        [79.09, 35.24], [68.77, 36.50], [45.84, 36.24], [43.07, 34.99],
+        [40.30, 31.97], [37.53, 24.42], [36.02, 24.67], [32.75, 27.43],
+        [22.17, 33.47], [15.62, 34.99], [8.31, 34.99], [3.53, 33.22],
+        [0.76, 29.95], [0.00, 25.67], [1.01, 19.88], [3.78, 15.10],
+        [8.56, 10.07], [14.61, 5.54], [20.65, 2.52],
+    ],
 
-        function wavy(x1, y1, x2, y2) {
-            var len = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
-            if (len < 1) return '';
-            var n = Math.max(2, Math.round(len / 16));
-            var nx = -(y2 - y1) / len;
-            var ny = (x2 - x1) / len;
-            var d = '';
-            for (var i = 1; i <= n; i++) {
-                var t0 = (i - 1) / n;
-                var t1 = i / n;
-                var sign = (i % 2) ? 1 : -1;
-                var mx = x1 + (x2 - x1) * (t0 + t1) / 2 + nx * amp * sign;
-                var my = y1 + (y2 - y1) * (t0 + t1) / 2 + ny * amp * sign;
-                var px = x1 + (x2 - x1) * t1;
-                var py = y1 + (y2 - y1) * t1;
-                d += ' Q ' + mx.toFixed(2) + ' ' + my.toFixed(2) + ' ' + px.toFixed(2) + ' ' + py.toFixed(2);
-            }
-            return d;
+    _logoShapePath: function (x, y, w, h) {
+        var pts = this._LOGO_OUTLINE;
+        var bw = 100;
+        var bh = 36.5;
+        var scale = Math.min(w / bw, h / bh);
+        var ox = x + (w - bw * scale) / 2;
+        var oy = y + (h - bh * scale) / 2;
+
+        var n = pts.length;
+        var mapped = [];
+        for (var i = 0; i < n; i++) {
+            mapped.push([ox + pts[i][0] * scale, oy + pts[i][1] * scale]);
         }
 
-        var d = 'M ' + (x + r).toFixed(2) + ' ' + y.toFixed(2);
-        d += wavy(x + r, y, x + w - r, y);
-        d += ' Q ' + (x + w).toFixed(2) + ' ' + y.toFixed(2) + ' ' +
-             (x + w).toFixed(2) + ' ' + (y + r).toFixed(2);
-        d += wavy(x + w, y + r, x + w, y + h - r);
-        d += ' Q ' + (x + w).toFixed(2) + ' ' + (y + h).toFixed(2) + ' ' +
-             (x + w - r).toFixed(2) + ' ' + (y + h).toFixed(2);
-        d += wavy(x + w - r, y + h, x + r, y + h);
-        d += ' Q ' + x.toFixed(2) + ' ' + (y + h).toFixed(2) + ' ' +
-             x.toFixed(2) + ' ' + (y + h - r).toFixed(2);
-        d += wavy(x, y + h - r, x, y + r);
-        d += ' Q ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' ' +
-             (x + r).toFixed(2) + ' ' + y.toFixed(2) + ' Z';
-        return d;
+        function pt(index) {
+            return mapped[((index % n) + n) % n];
+        }
+
+        var d = 'M ' + pt(0)[0].toFixed(2) + ' ' + pt(0)[1].toFixed(2);
+        for (var k = 0; k < n; k++) {
+            var p0 = pt(k - 1);
+            var p1 = pt(k);
+            var p2 = pt(k + 1);
+            var p3 = pt(k + 2);
+
+            var c1x = p1[0] + (p2[0] - p0[0]) / 6;
+            var c1y = p1[1] + (p2[1] - p0[1]) / 6;
+            var c2x = p2[0] - (p3[0] - p1[0]) / 6;
+            var c2y = p2[1] - (p3[1] - p1[1]) / 6;
+
+            d += ' C ' + c1x.toFixed(2) + ' ' + c1y.toFixed(2) + ' ' +
+                 c2x.toFixed(2) + ' ' + c2y.toFixed(2) + ' ' +
+                 p2[0].toFixed(2) + ' ' + p2[1].toFixed(2);
+        }
+        return d + ' Z';
     },
 
 
@@ -2398,8 +2413,9 @@ var WC = {
                         'r="' + (Math.min(iw, ih) / 2).toFixed(2) + '" ' +
                         'fill="' + fill + '" stroke="#0B8661" stroke-width="0.5"/>');
                 } else if (shape === 'freeform') {
-                    var path = this._wavyShapePath(x, y, iw, ih,
-                        Math.max(0.2, Math.min(iw, ih) * 0.04));
+                    // Силуэт вписан в габарит и не выходит за него —
+                    // зазор между изделиями сохраняется.
+                    var path = this._logoShapePath(x, y, iw, ih);
                     parts.push('<path d="' + path + '" fill="' + fill +
                         '" stroke="#0B8661" stroke-width="0.5"/>');
                 } else {
