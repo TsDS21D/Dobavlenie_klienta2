@@ -65,6 +65,24 @@ def _db_params():
     return db, env
 
 
+def _decode_output(raw):
+    """
+    Декодирует вывод pg_dump/pg_restore.
+
+    На Windows утилиты PostgreSQL пишут сообщения в кодировке консоли
+    (русская — cp1251), на Linux — в UTF-8. Пробуем по очереди,
+    чтобы текст ошибки не терялся.
+    """
+    if not raw:
+        return ''
+    for encoding in ('utf-8', 'cp1251'):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('utf-8', errors='replace')
+
+
 def dump_database(dump_path):
     """Снимает дамп базы в custom-формате (pg_dump -Fc)."""
     db, env = _db_params()
@@ -85,11 +103,11 @@ def dump_database(dump_path):
         '-f', str(dump_path),
     ]
     result = subprocess.run(
-        cmd, env=env, capture_output=True, text=True, timeout=PG_DUMP_TIMEOUT)
+        cmd, env=env, capture_output=True, timeout=PG_DUMP_TIMEOUT)
     if result.returncode != 0:
         raise RuntimeError(
             'pg_dump завершился с ошибкой (%s): %s'
-            % (result.returncode, (result.stderr or '').strip()[:1000])
+            % (result.returncode, _decode_output(result.stderr).strip()[:1000])
         )
 
 

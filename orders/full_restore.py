@@ -26,9 +26,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings
-from django.db import connection
+from django.db import ProgrammingError, connection
 
-from .full_backup import backup_dir, media_files, table_stats
+from .full_backup import _decode_output, backup_dir, media_files, table_stats
 
 # Имя файла статуса в backups_tmp.
 STATUS_FILE = 'restore_status.json'
@@ -249,12 +249,33 @@ def _terminate_sessions():
         )
 
 
-def _pg_restore(dump_path):
-    """pg_restore --clean: база становится ровно как в дампе."""
+def _reset_schema():
+    """
+    Полностью очищает схему public.
+
+    Нужно вместо pg_restore --clean: в базе могут остаться таблицы,
+    которых нет в копии (например, старые zakazy_zakaz), и они держат
+    внешние ключи на восстанавливаемые таблицы — --clean на них падает.
+
+    Возвращает True, если схему удалось пересоздать. Если прав на схему
+    нет — False, тогда восстановление пойдёт через pg_restore --clean.
+    """
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('DROP SCHEMA IF EXISTS public CASCADE')
+            cursor.execute('CREATE SCHEMA public')
+        return True
+    except ProgrammingError:
+        return False
+
+
+def _pg_restore(dump_path, clean=False):
+    """Восстанавливает базу: в пустую схему или через --clean."""
     db, env = _db_env()
-    cmd = [
-        'pg_restore',
-        '--clean', '--if-exists',
+    cmd = ['pg_restore']
+    if clean:
+        cmd += ['--clean', '--if-exists']
+    cmd += [
         '--no-owner', '--no-privileges',
         '-h', db.get('HOST') or 'localhost',
         '-p', str(db.get('PORT') or 5432),
@@ -262,9 +283,9 @@ def _pg_restore(dump_path):
         '-d', db.get('NAME') or '',
         str(dump_path),
     ]
-    result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=3600)
+    result = subprocess.run(cmd, env=env, capture_output=True, timeout=3600)
     if result.returncode != 0:
-        tail = (result.stderr or result.stdout or '').strip()[-2000:]
+        tail = _decode_output(result.stderr or result.stdout).strip()[-2000:]
         raise RuntimeError('pg_restore завершился с ошибкой: %s' % tail)
 
 
@@ -397,15 +418,18 @@ def perform_restore(zip_path, include_media=True, job=''):
                 shutil.copyfileobj(src, dst)
 
         if not IS_WINDOWS:
-            # На сервере чужие соединения мешают DROP TABLE.
+            # На сервере чужие соединения мешают DROP SCHEMA.
             # Локально их не трогаем: после восстановления они остаются
             # рабочими, перезапуск службы не нужен.
             write_status(step='Отключение сессий базы')
             _terminate_sessions()
+
+        write_status(step='Очистка схемы public')
+        schema_reset = _reset_schema()
         connection.close()
 
         write_status(step='Восстановление базы')
-        _pg_restore(dump_path)
+        _pg_restore(dump_path, clean=not schema_reset)
 
         if include_media and manifest.get('media_included'):
             write_status(step='Восстановление файлов')
