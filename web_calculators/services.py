@@ -272,6 +272,18 @@ def get_options(calculator):
             },
             'binding': binding_data,
             'multipage': multipage_data,
+            # Лист принтера и вылет: по ним калькулятор рисует схему раскладки
+            # (тип отображения «На листе с насечкой»).
+            'sheet': (
+                {
+                    'name': comp.printer.sheet_format.name,
+                    'width_mm': float(comp.printer.sheet_format.width_mm),
+                    'height_mm': float(comp.printer.sheet_format.height_mm),
+                    'margin_mm': float(comp.printer.margin_mm or 0),
+                }
+                if comp.printer and comp.printer.sheet_format else None
+            ),
+            'vyleta_mm': float(comp.vyleta_mm) if comp.vyleta_mm is not None else 0.0,
             # === НОВЫЕ ПОЛЯ ===
             'default_print_combo': comp.default_print_combo,
             'default_paper_id': comp.default_paper.material.id if comp.default_paper else None,

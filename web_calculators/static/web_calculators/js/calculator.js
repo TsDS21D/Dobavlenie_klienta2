@@ -2094,6 +2094,138 @@ var WC = {
         texts[1].setAttribute('y', y + rh / 2);
         texts[1].setAttribute('transform', 'rotate(90, ' + (dimX + 10) + ', ' + (y + rh / 2) + ')');
         texts[1].textContent = Math.round(h) + ' мм';
+
+        // Раскладка на листе (если у калькулятора тип «На листе с насечкой»).
+        this.drawSheetPreview();
+    },
+
+
+    // ========================================================================
+    // 10.1. РАСКЛАДКА НА ЛИСТЕ («НА ЛИСТЕ С НАСЕЧКОЙ»)
+    // ========================================================================
+
+    /**
+     * Считает раскладку изделий на листе — та же логика, что в расчёте
+     * (vichisliniya_listov.calculate_fitting):
+     *   печатная область = лист − 2·поле;
+     *   по оси = floor((доступно + вылет) / (изделие + вылет));
+     *   перебираются альбомная и портретная ориентации, берётся лучшая
+     *   (при равенстве — альбомная).
+     *
+     * Возвращает { orientation, cols, rows, total } или null.
+     */
+    calcSheetLayout: function (sheetW, sheetH, margin, itemW, itemH, gap) {
+        var printableW = sheetW - 2 * margin;
+        var printableH = sheetH - 2 * margin;
+        if (printableW <= 0 || printableH <= 0 || itemW <= 0 || itemH <= 0) {
+            return null;
+        }
+
+        function countItems(available, itemSize) {
+            var step = itemSize + gap;
+            if (step <= 0) return 0;
+            // Допуск на погрешность float, чтобы граница не «съедала» изделие.
+            return Math.floor((available + gap + 1e-9) / step);
+        }
+
+        var landCols = countItems(printableW, itemW);
+        var landRows = countItems(printableH, itemH);
+        var portCols = countItems(printableW, itemH);
+        var portRows = countItems(printableH, itemW);
+
+        var landTotal = landCols * landRows;
+        var portTotal = portCols * portRows;
+
+        if (landTotal <= 0 && portTotal <= 0) {
+            return null;
+        }
+        if (landTotal >= portTotal) {
+            return { orientation: 'landscape', cols: landCols, rows: landRows, total: landTotal };
+        }
+        return { orientation: 'portrait', cols: portCols, rows: portRows, total: portTotal };
+    },
+
+    /**
+     * Рисует схему раскладки: контур листа, печатная область пунктиром,
+     * изделия с контуром насечки. Стиль — как в просчётах.
+     */
+    drawSheetPreview: function () {
+        var svg = document.getElementById('wc-sheet-preview');
+        if (!svg) return;
+
+        var firstId = this.options.components.length ? this.options.components[0].id : null;
+        var comp = firstId ? this.componentsById[firstId] : null;
+        var st = firstId ? this.state[firstId] : null;
+        if (!comp || !st) return;
+
+        // Нет формата листа у принтера — рисовать нечего.
+        if (!comp.sheet) {
+            svg.innerHTML = '';
+            return;
+        }
+
+        var sheetW = comp.sheet.width_mm;
+        var sheetH = comp.sheet.height_mm;
+        var margin = comp.sheet.margin_mm || 0;
+        var gap = comp.vyleta_mm || 0;
+
+        var layout = this.calcSheetLayout(
+            sheetW, sheetH, margin, st.width_mm, st.height_mm, gap
+        );
+
+        // Холст по пропорциям листа: большая сторона — 240, отступ 8.
+        var MAX = 240;
+        var PAD = 8;
+        var scale = (MAX - 2 * PAD) / Math.max(sheetW, sheetH);
+        var vbW = sheetW * scale + 2 * PAD;
+        var vbH = sheetH * scale + 2 * PAD;
+        svg.setAttribute('viewBox', '0 0 ' + vbW.toFixed(1) + ' ' + vbH.toFixed(1));
+
+        if (!layout) {
+            svg.innerHTML =
+                '<text x="' + (vbW / 2).toFixed(1) + '" y="' + (vbH / 2).toFixed(1) + '" ' +
+                'text-anchor="middle" font-size="11" fill="#999">Не помещается на листе</text>';
+            return;
+        }
+
+        var drawW = layout.orientation === 'portrait' ? st.height_mm : st.width_mm;
+        var drawH = layout.orientation === 'portrait' ? st.width_mm : st.height_mm;
+
+        var parts = [];
+
+        // Контур листа.
+        parts.push('<rect x="' + PAD + '" y="' + PAD + '" ' +
+            'width="' + (sheetW * scale).toFixed(2) + '" ' +
+            'height="' + (sheetH * scale).toFixed(2) + '" ' +
+            'fill="#ffffff" stroke="#333333" stroke-width="0.8"/>');
+
+        // Печатная область — пунктиром.
+        parts.push('<rect x="' + (PAD + margin * scale).toFixed(2) + '" ' +
+            'y="' + (PAD + margin * scale).toFixed(2) + '" ' +
+            'width="' + ((sheetW - 2 * margin) * scale).toFixed(2) + '" ' +
+            'height="' + ((sheetH - 2 * margin) * scale).toFixed(2) + '" ' +
+            'fill="none" stroke="#999999" stroke-width="0.6" stroke-dasharray="2 1"/>');
+
+        // Изделия с контуром насечки. Блок центрируем по печатной области:
+        // она симметрична (поля одинаковые), поэтому блок оказывается
+        // по центру листа, а не прижат к верхнему левому углу.
+        var blockW = layout.cols * drawW + (layout.cols - 1) * gap;
+        var blockH = layout.rows * drawH + (layout.rows - 1) * gap;
+        var startX = margin + (sheetW - 2 * margin - blockW) / 2;
+        var startY = margin + (sheetH - 2 * margin - blockH) / 2;
+
+        for (var row = 0; row < layout.rows; row++) {
+            for (var col = 0; col < layout.cols; col++) {
+                var x = PAD + (startX + col * (drawW + gap)) * scale;
+                var y = PAD + (startY + row * (drawH + gap)) * scale;
+                parts.push('<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" ' +
+                    'width="' + (drawW * scale).toFixed(2) + '" ' +
+                    'height="' + (drawH * scale).toFixed(2) + '" ' +
+                    'fill="rgba(11, 134, 97, 0.18)" stroke="#0B8661" stroke-width="0.5"/>');
+            }
+        }
+
+        svg.innerHTML = parts.join('');
     },
 
 

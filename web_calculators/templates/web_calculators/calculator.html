@@ -18,8 +18,9 @@
 <body>
 
     <!-- ==================== ОСНОВНОЙ КОНТЕЙНЕР ==================== -->
-    <!-- wc-page--stack включает компактное превью и схему выдачи (наклейки). -->
-    <div class="wc-page{% if calculator.preview_style == 'stack' %} wc-page--stack{% endif %}">
+    <!-- wc-page--stack — компактное превью и схема выдачи (наклейки),
+         wc-page--sheet — компактное превью и раскладка на листе с насечкой. -->
+    <div class="wc-page{% if calculator.preview_style == 'stack' %} wc-page--stack{% elif calculator.preview_style == 'sheet' %} wc-page--sheet{% endif %}">
 
         <!-- Шапка: логотип и название калькулятора. -->
         <header class="wc-header">
@@ -86,6 +87,14 @@
                         </svg>
                         <div class="wc-preview-note">Размер изделия (пропорционально)</div>
                     </div>
+
+                    {% if calculator.preview_style == 'sheet' %}
+                    <!-- Раскладка на листе с насечкой: рисует JS по текущему размеру. -->
+                    <div class="wc-sheet">
+                        <svg id="wc-sheet-preview" xmlns="http://www.w3.org/2000/svg"
+                             aria-hidden="true" focusable="false"></svg>
+                    </div>
+                    {% endif %}
 
                     {% if calculator.preview_style == 'stack' %}
                     <!-- Схема выдачи: наклейки отдаются отдельно, каждая на своём листе. -->

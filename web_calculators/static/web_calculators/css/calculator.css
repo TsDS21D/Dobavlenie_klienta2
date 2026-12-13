@@ -1341,12 +1341,32 @@ body.wc-embedded .wc-header {
 }
 
 /* Компактное превью размера. */
-.wc-page--stack .wc-preview {
+.wc-page--stack .wc-preview,
+.wc-page--sheet .wc-preview {
     padding: 0.6rem;
 }
 
-.wc-page--stack .wc-preview svg {
+.wc-page--stack .wc-preview svg,
+.wc-page--sheet .wc-preview svg {
     max-width: 120px;
+}
+
+/* Блок раскладки на листе (тип «На листе с насечкой»). */
+.wc-sheet {
+    background: linear-gradient(180deg, #f8fcfa 0%, #eef8f2 100%);
+    border: 1px solid #dce6e1;
+    border-radius: 16px;
+    padding: 1rem;
+    box-shadow: 0 1px 2px rgba(16, 40, 32, 0.03);
+    text-align: center;
+}
+
+.wc-sheet svg {
+    display: block;
+    margin: 0 auto;
+    height: 240px;
+    width: auto;
+    max-width: 100%;
 }
 
 /* Блок схемы выдачи. */

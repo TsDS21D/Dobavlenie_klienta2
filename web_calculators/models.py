@@ -91,9 +91,11 @@ class WebCalculator(models.Model):
     # и выводит блок схемы выдачи.
     PREVIEW_STYLE_STANDARD = 'standard'
     PREVIEW_STYLE_STACK = 'stack'
+    PREVIEW_STYLE_SHEET = 'sheet'
     PREVIEW_STYLE_CHOICES = [
         (PREVIEW_STYLE_STANDARD, 'Стандартный — только размер изделия'),
         (PREVIEW_STYLE_STACK, 'Стопка — наклейки отдаются отдельно'),
+        (PREVIEW_STYLE_SHEET, 'На листе с насечкой'),
     ]
 
     preview_style = models.CharField(
