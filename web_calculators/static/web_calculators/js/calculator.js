@@ -130,6 +130,10 @@ var WC = {
 
             // Рендерим форму.
             this.renderForm();
+
+            // Схема выдачи «стопка»: у круга и произвольной формы слои
+            // перерисовываются контуром изделия.
+            this.drawStackPreview();
         });
     },
 
@@ -2282,6 +2286,63 @@ var WC = {
         d += ' Q ' + bx.toFixed(2) + ' ' + by.toFixed(2) + ' ' +
              (bx + r).toFixed(2) + ' ' + by.toFixed(2) + ' Z';
         return d;
+    },
+
+    /**
+     * Схема выдачи «стопка» для круга и произвольной формы.
+     *
+     * Слои стопки перерисовываются тем же контуром, что и изделие,
+     * в той же изометрии, что и статичная схема из шаблона.
+     * Для прямоугольника ничего не делает — там схема уже верная.
+     */
+    drawStackPreview: function () {
+        var layers = document.getElementById('wc-stack-layers');
+        if (!layers) return;
+
+        var shape = (this.options && this.options.calculator)
+            ? this.options.calculator.item_shape
+            : 'rectangle';
+        if (!shape || shape === 'rectangle') return;
+
+        // Контур изделия в координатах листа (210 × 150), как в шаблоне.
+        var localPath;
+        if (shape === 'circle') {
+            localPath = 'M 35 75 A 70 70 0 1 0 175 75 A 70 70 0 1 0 35 75 Z';
+        } else {
+            localPath = this._softShapePath(8, 8, 194, 134);
+        }
+
+        // Та же матрица изометрии, что в шаблоне.
+        var matrix = 'matrix(0.586667 -0.124762 0.211333 0.453333 42.60 43.30)';
+        var parts = [];
+
+        // Сначала дальние листы, верхний — последним.
+        for (var i = 7; i >= 0; i--) {
+            var dx = (0.3 * i).toFixed(1);
+            var dy = (5.2 * i).toFixed(1);
+            var isTop = (i === 0);
+            parts.push(
+                '<g transform="translate(' + dx + ' ' + dy + ')">' +
+                '<g transform="' + matrix + '">' +
+                '<path d="' + localPath + '" ' +
+                'fill="' + (isTop ? '#edf4f0' : '#ffffff') + '" ' +
+                'stroke="#c9d3ce" stroke-width="' + (isTop ? 1.4 : 1.2) + '" ' +
+                'stroke-linejoin="round"/>' +
+                '</g></g>'
+            );
+        }
+        layers.innerHTML = parts.join('');
+
+        // Иконки уменьшаем и центрируем, чтобы не выходили за контур.
+        // Для круга масштаб меньше: прямоугольник иконок должен целиком
+        // уместиться внутри окружности.
+        var icons = document.getElementById('wc-stack-icons');
+        if (icons) {
+            var iconsMatrix = (shape === 'circle')
+                ? 'matrix(0.32267 -0.06862 0.11623 0.24933 77.36 52.50)'
+                : 'matrix(0.4576 -0.09731 0.1648 0.3536 59.59 47.80)';
+            icons.setAttribute('transform', iconsMatrix);
+        }
     },
 
 
