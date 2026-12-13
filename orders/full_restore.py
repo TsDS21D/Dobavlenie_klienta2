@@ -1,0 +1,366 @@
+# -*- coding: utf-8 -*-
+"""
+Восстановление системы из полной копии: pg_restore + файлы media + проверка.
+
+Схема:
+    1. Пользователь загружает full_backup_*.zip через интерфейс.
+    2. Архив проверяется (ZIP, db.dump, manifest.json).
+    3. Взводится режим обслуживания (файл статуса), все страницы отдают 503.
+    4. Отдельный процесс (systemd-run, вне cgroup daphne) выполняет:
+       отключение сессий БД → pg_restore --clean --if-exists →
+       замена media (старая папка — в media_prev_<дата>) → сверка с манифестом.
+    5. Перезапуск daphne-beauty и снятие режима обслуживания.
+
+Файл статуса — backups_tmp/restore_status.json. Он же — флаг обслуживания:
+middleware смотрит только на файл, в базу не ходит.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import uuid
+import zipfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from django.conf import settings
+from django.db import connection
+
+from .full_backup import backup_dir, media_files, table_stats
+
+# Имя файла статуса в backups_tmp.
+STATUS_FILE = 'restore_status.json'
+
+# Адрес, который остаётся доступным во время восстановления.
+STATUS_URL = '/orders/api/full-restore-status/'
+
+# Сколько хранить папку media_prev_*.
+MEDIA_PREV_LIFETIME = timedelta(hours=24)
+
+
+# ---------------------------------------------------------------------------
+# СТАТУС
+# ---------------------------------------------------------------------------
+
+def status_path():
+    return backup_dir() / STATUS_FILE
+
+
+def read_status():
+    path = status_path()
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_status(**fields):
+    data = read_status()
+    data.update(fields)
+    path = status_path()
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    tmp.replace(path)
+    return data
+
+
+def is_maintenance():
+    """Идёт ли восстановление прямо сейчас (режим обслуживания)."""
+    return read_status().get('state') in ('starting', 'running')
+
+
+# ---------------------------------------------------------------------------
+# ПРОВЕРКА АРХИВА
+# ---------------------------------------------------------------------------
+
+def validate_archive(zip_path):
+    """
+    Проверяет, что это корректная полная копия. Возвращает манифест.
+    Ничего не меняет. При ошибке — ValueError с понятным текстом.
+    """
+    zip_path = Path(zip_path)
+    if not zip_path.exists():
+        raise ValueError('файл не найден на сервере')
+
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            bad = zf.testzip()
+            if bad is not None:
+                raise ValueError('архив повреждён: %s' % bad)
+
+            names = set(zf.namelist())
+            if 'db.dump' not in names:
+                raise ValueError('в архиве нет db.dump')
+            if 'manifest.json' not in names:
+                raise ValueError('в архиве нет manifest.json')
+
+            try:
+                manifest = json.loads(zf.read('manifest.json').decode('utf-8'))
+            except ValueError:
+                raise ValueError('manifest.json не читается')
+
+            if not isinstance(manifest.get('tables'), list) or not manifest['tables']:
+                raise ValueError('в манифесте нет списка таблиц')
+
+            if manifest.get('media_included'):
+                media_names = [n for n in names if n.startswith('media/') and not n.endswith('/')]
+                if len(media_names) != len(manifest.get('media') or []):
+                    raise ValueError(
+                        'файлов в архиве (%d) не столько, сколько в манифесте (%d)'
+                        % (len(media_names), len(manifest.get('media') or []))
+                    )
+            return manifest
+    except zipfile.BadZipFile:
+        raise ValueError('файл не является корректным ZIP-архивом')
+
+
+# ---------------------------------------------------------------------------
+# ЗАПУСК ОТДЕЛЬНОГО ПРОЦЕССА
+# ---------------------------------------------------------------------------
+
+def spawn_restore(zip_path, include_media, job):
+    """
+    Запускает восстановление отдельным юнитом systemd — вне cgroup daphne,
+    чтобы процесс мог перезапустить службу и не был убит вместе с ней.
+    """
+    manage_py = Path(settings.BASE_DIR) / 'manage.py'
+    cmd = [
+        'systemd-run',
+        '--unit=beauty-restore-%s' % job,
+        '--collect',
+        '--working-directory=%s' % settings.BASE_DIR,
+        sys.executable,
+        str(manage_py),
+        'restore_full_backup',
+        str(zip_path),
+        '--job', job,
+        '--files', '1' if include_media else '0',
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout or '').strip()[:1000])
+
+
+# ---------------------------------------------------------------------------
+# ВОССТАНОВЛЕНИЕ
+# ---------------------------------------------------------------------------
+
+def _db_env():
+    db = connection.settings_dict
+    env = os.environ.copy()
+    if db.get('PASSWORD'):
+        env['PGPASSWORD'] = db['PASSWORD']
+    return db, env
+
+
+def _terminate_sessions():
+    """Отключает все остальные подключения к текущей базе."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+        )
+
+
+def _pg_restore(dump_path):
+    """pg_restore --clean: база становится ровно как в дампе."""
+    db, env = _db_env()
+    cmd = [
+        'pg_restore',
+        '--clean', '--if-exists',
+        '--no-owner', '--no-privileges',
+        '-h', db.get('HOST') or 'localhost',
+        '-p', str(db.get('PORT') or 5432),
+        '-U', db.get('USER') or '',
+        '-d', db.get('NAME') or '',
+        str(dump_path),
+    ]
+    result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=3600)
+    if result.returncode != 0:
+        tail = (result.stderr or result.stdout or '').strip()[-2000:]
+        raise RuntimeError('pg_restore завершился с ошибкой: %s' % tail)
+
+
+def cleanup_old_media_prev():
+    """Удаляет папки media_prev_* старше суток."""
+    base = Path(settings.MEDIA_ROOT).parent
+    limit = datetime.now() - MEDIA_PREV_LIFETIME
+    for entry in base.glob('media_prev_*'):
+        try:
+            if datetime.fromtimestamp(entry.stat().st_mtime) < limit:
+                shutil.rmtree(entry, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _restore_media(zf, manifest):
+    """
+    Заменяет media содержимым архива. Старую папку переносит в media_prev_*.
+    При ошибке возвращает старую папку на место.
+    """
+    media_root = Path(settings.MEDIA_ROOT)
+    stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    prev = media_root.parent / ('media_prev_' + stamp)
+
+    if media_root.exists():
+        media_root.rename(prev)
+    media_root.mkdir(parents=True, exist_ok=True)
+
+    try:
+        for name in zf.namelist():
+            if not name.startswith('media/') or name.endswith('/'):
+                continue
+            target = media_root / name[len('media/'):]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(name) as src, open(target, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+    except Exception:
+        shutil.rmtree(media_root, ignore_errors=True)
+        if prev.exists():
+            prev.rename(media_root)
+        raise
+
+    return prev
+
+
+def _check_sequences(manifest):
+    """Проверяет, что последовательности не отстают от max(id)."""
+    problems = []
+    with connection.cursor() as cursor:
+        for expected in manifest['tables']:
+            if expected.get('max_id') is None:
+                continue
+            cursor.execute(
+                "SELECT pg_get_serial_sequence(%s, 'id')",
+                ['"%s"' % expected['table'].replace('"', '""')],
+            )
+            row = cursor.fetchone()
+            sequence = row[0] if row else None
+            if not sequence:
+                continue
+            cursor.execute('SELECT last_value FROM %s' % sequence)
+            last_value = cursor.fetchone()[0]
+            if last_value < expected['max_id']:
+                problems.append(
+                    '%s: последовательность %s = %s, а max(id) = %s'
+                    % (expected['table'], sequence, last_value, expected['max_id'])
+                )
+    return problems
+
+
+def verify_restore(manifest, check_media):
+    """Сверка восстановленной базы и файлов с манифестом."""
+    mismatches = []
+
+    actual = {item['table']: item for item in table_stats()}
+    for expected in manifest['tables']:
+        table = expected['table']
+        got = actual.get(table)
+        if got is None:
+            mismatches.append('таблица отсутствует: %s' % table)
+            continue
+        if got['rows'] != expected['rows']:
+            mismatches.append('%s: строк %s, ожидалось %s' % (table, got['rows'], expected['rows']))
+        if expected.get('max_id') is not None and got['max_id'] != expected['max_id']:
+            mismatches.append(
+                '%s: max(id) %s, ожидалось %s' % (table, got['max_id'], expected['max_id']))
+
+    mismatches.extend(_check_sequences(manifest))
+
+    if check_media:
+        expected_files = {item['path']: item for item in (manifest.get('media') or [])}
+        actual_files = {item['path']: item for item in media_files()}
+
+        for path, expected in expected_files.items():
+            got = actual_files.get(path)
+            if got is None:
+                mismatches.append('файл отсутствует: %s' % path)
+            elif got['sha256'] != expected['sha256']:
+                mismatches.append('файл отличается: %s' % path)
+            elif got['size'] != expected['size']:
+                mismatches.append('размер файла отличается: %s' % path)
+
+        for path in sorted(set(actual_files) - set(expected_files))[:50]:
+            mismatches.append('лишний файл: %s' % path)
+
+    return mismatches
+
+
+def perform_restore(zip_path, include_media=True, job=''):
+    """
+    Полное восстановление. Вызывается из management-команды
+    restore_full_backup (отдельный процесс).
+    """
+    zip_path = Path(zip_path)
+    started_at = datetime.now().isoformat(timespec='seconds')
+    write_status(
+        state='running', job=job, started_at=started_at, finished_at=None,
+        step='Проверка архива', include_media=include_media, error=None, report=None,
+    )
+
+    try:
+        manifest = validate_archive(zip_path)
+        cleanup_old_media_prev()
+
+        work_dir = zip_path.parent
+        dump_path = work_dir / 'db.dump'
+        write_status(step='Распаковка дампа')
+        with zipfile.ZipFile(zip_path) as zf:
+            with zf.open('db.dump') as src, open(dump_path, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+
+        write_status(step='Отключение сессий базы')
+        _terminate_sessions()
+        connection.close()
+
+        write_status(step='Восстановление базы')
+        _pg_restore(dump_path)
+
+        if include_media and manifest.get('media_included'):
+            write_status(step='Восстановление файлов')
+            with zipfile.ZipFile(zip_path) as zf:
+                prev = _restore_media(zf, manifest)
+            write_status(media_prev=str(prev))
+
+        write_status(step='Проверка')
+        mismatches = verify_restore(
+            manifest,
+            check_media=bool(include_media and manifest.get('media_included')),
+        )
+        dump_path.unlink(missing_ok=True)
+
+        ok = not mismatches
+        write_status(
+            state='done' if ok else 'failed',
+            step='Готово' if ok else 'Есть расхождения',
+            finished_at=datetime.now().isoformat(timespec='seconds'),
+            error=None if ok else 'После восстановления найдены расхождения',
+            report={
+                'ok': ok,
+                'tables': len(manifest['tables']),
+                'media_files': len(manifest.get('media') or []),
+                'mismatches': mismatches[:200],
+            },
+        )
+        return ok, mismatches
+    except Exception as exc:
+        write_status(
+            state='failed',
+            step='Ошибка',
+            finished_at=datetime.now().isoformat(timespec='seconds'),
+            error=str(exc),
+        )
+        return False, [str(exc)]
+    finally:
+        # Перезапускаем службу: соединения с базой убиты, файлы заменены.
+        try:
+            subprocess.run(
+                ['systemctl', 'restart', 'daphne-beauty'],
+                capture_output=True, timeout=120,
+            )
+        except Exception:
+            pass

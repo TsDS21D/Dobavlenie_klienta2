@@ -2130,7 +2130,8 @@ def download_backup(request):
         return JsonResponse({'success': False, 'error': f'Ошибка создания бэкапа: {e}'}, status=500)
 
 from .backup_utils import create_backup_zip, restore_from_zip
-from .full_backup import create_full_backup_zip
+from .full_backup import backup_dir, create_full_backup_zip
+from .full_restore import is_maintenance, read_status, spawn_restore, validate_archive, write_status
 
 
 @login_required
@@ -2160,6 +2161,90 @@ def download_full_backup(request):
         filename=zip_path.name,
         content_type='application/zip',
     )
+
+
+@login_required
+@require_POST
+def api_start_full_restore(request):
+    """
+    Принимает архив полной копии, проверяет его и запускает восстановление
+    отдельным процессом (systemd-run). Сам запрос базу не меняет.
+    """
+    import shutil
+    import uuid
+    from datetime import datetime
+
+    if is_maintenance():
+        return JsonResponse(
+            {'success': False, 'error': 'Восстановление уже идёт'},
+            status=409,
+        )
+
+    upload = request.FILES.get('backup_file')
+    if not upload:
+        return JsonResponse({'success': False, 'error': 'Файл не передан'}, status=400)
+
+    include_media = request.POST.get('files', '1') != '0'
+
+    stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    work_dir = backup_dir() / ('restore_' + stamp)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = work_dir / 'upload.zip'
+
+    with open(zip_path, 'wb') as dst:
+        for chunk in upload.chunks():
+            dst.write(chunk)
+
+    try:
+        validate_archive(zip_path)
+    except ValueError as exc:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        return JsonResponse(
+            {'success': False, 'error': 'Архив не принят: %s' % exc},
+            status=400,
+        )
+
+    job = uuid.uuid4().hex
+    write_status(
+        state='starting',
+        job=job,
+        started_at=datetime.now().isoformat(timespec='seconds'),
+        finished_at=None,
+        step='Запуск',
+        include_media=include_media,
+        error=None,
+        report=None,
+    )
+
+    try:
+        spawn_restore(zip_path, include_media, job)
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        write_status(
+            state='failed',
+            finished_at=datetime.now().isoformat(timespec='seconds'),
+            error='Не удалось запустить восстановление: %s' % exc,
+        )
+        return JsonResponse(
+            {'success': False, 'error': 'Не удалось запустить восстановление: %s' % exc},
+            status=500,
+        )
+
+    return JsonResponse({'success': True, 'job': job})
+
+
+@require_GET
+def api_full_restore_status(request):
+    """
+    Статус восстановления. Доступен без входа (во время восстановления база
+    заменяется, сессии недоступны), но защищён одноразовым job-токеном.
+    """
+    job = request.GET.get('job', '')
+    data = read_status()
+    if not data or not job or data.get('job') != job:
+        return JsonResponse({'success': False, 'error': 'Задание не найдено'}, status=404)
+    return JsonResponse({'success': True, 'status': data})
 
 @login_required
 @require_POST

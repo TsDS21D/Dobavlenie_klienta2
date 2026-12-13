@@ -77,6 +77,9 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Режим обслуживания на время восстановления из полной копии:
+    # отдаёт 503 и в базу не ходит.
+    'clickcounter.middleware.RestoreMaintenanceMiddleware',
     # Шлюз доступа к ИС: всё, что не в белом списке, требует входа.
     'clickcounter.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',

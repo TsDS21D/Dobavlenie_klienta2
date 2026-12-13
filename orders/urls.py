@@ -229,6 +229,20 @@ urlpatterns = [
         views.download_full_backup,
         name='download_full_backup',
     ),
+    # POST /orders/api/start-full-restore/
+    # Полное восстановление из архива полной копии.
+    path(
+        'api/start-full-restore/',
+        views.api_start_full_restore,
+        name='api_start_full_restore',
+    ),
+    # GET /orders/api/full-restore-status/?job=...
+    # Статус восстановления (доступен без входа, защищён job-токеном).
+    path(
+        'api/full-restore-status/',
+        views.api_full_restore_status,
+        name='api_full_restore_status',
+    ),
     # POST /orders/api/restore-backup/
     path(
         'api/restore-backup/',

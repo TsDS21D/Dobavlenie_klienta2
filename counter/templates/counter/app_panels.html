@@ -373,6 +373,9 @@
            style="background: #eaf6ef; color: #0B8661; border: 1px solid #0B8661; font-size: 0.75rem; padding: 5px 8px; text-align: center; text-decoration: none;">
             Скачать
         </a>
+        <button type="button" id="btn-start-full-restore" class="nav-btn" style="margin-top: 6px; background: #fdecea; color: #a03a35; border: 1px solid #a03a35; font-size: 0.75rem; padding: 5px 8px;">
+            Восстановить
+        </button>
     </div>
 
     <!-- СКРЫВАЕМЫЕ ПАНЕЛИ СТАРОГО ИНТЕРФЕЙСА -->
@@ -534,6 +537,49 @@
     </div>
 </div>
 
+<!-- ==================== МОДАЛКА ПОЛНОГО ВОССТАНОВЛЕНИЯ ==================== -->
+<div id="full-restore-modal" class="backup-modal-overlay" style="display: none;">
+    <div class="backup-modal">
+        <div class="backup-modal-header">
+            <h3>Восстановление из полной копии</h3>
+            <button type="button" class="backup-modal-close" onclick="closeFullRestoreModal()">×</button>
+        </div>
+        <div class="backup-modal-body">
+            <p style="font-size: 0.85rem; color: #a03a35; margin-top: 0;">
+                Вся база будет заменена содержимым архива. Заказы, просчёты,
+                справочники и настройки, созданные после этой копии, будут потеряны.
+                Действие необратимо.
+            </p>
+            <label style="font-size: 0.85rem;">Файл полной копии (full_backup_*.zip)</label>
+            <input type="file" id="full-restore-file-input" accept=".zip" style="font-size: 0.85rem; width: 100%;">
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; margin-top: 10px;">
+                <input type="checkbox" id="full-restore-include-files" checked>
+                Восстанавливать файлы (media)
+            </label>
+            <div class="backup-modes" style="margin-top: 10px; font-size: 0.8rem; color: #666;">
+                Пока идёт восстановление, система будет недоступна. После завершения
+                служба перезапустится автоматически, а на экране появится отчёт сверки.
+            </div>
+        </div>
+        <div class="backup-modal-footer">
+            <button type="button" class="nav-btn" style="background: #e0e0e0; color: #333;" onclick="closeFullRestoreModal()">Отмена</button>
+            <button type="button" class="nav-btn" id="btn-do-full-restore" style="background: #a03a35; color: #fff;">Восстановить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Оверлей хода восстановления -->
+<div id="full-restore-progress" style="display: none; position: fixed; inset: 0; background: rgba(16, 40, 32, 0.55); z-index: 20000; align-items: center; justify-content: center;">
+    <div style="background: #fff; border-radius: 16px; padding: 24px 28px; max-width: 640px; width: calc(100% - 40px); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);">
+        <h3 style="margin: 0 0 10px; color: #0B8661; font-size: 1.05rem;">Восстановление из полной копии</h3>
+        <div id="full-restore-progress-text" style="font-size: 0.9rem; color: #555;">Запуск…</div>
+        <div id="full-restore-report" style="display: none; margin-top: 14px; font-size: 0.85rem;"></div>
+        <div id="full-restore-actions" style="display: none; margin-top: 16px; text-align: right;">
+            <button type="button" class="nav-btn" style="background: #0B8661; color: #fff;" onclick="window.location.reload()">Обновить страницу</button>
+        </div>
+    </div>
+</div>
+
 <!-- Контейнер для красивых уведомлений -->
 <div id="backup-toast-container" class="backup-toast-container"></div>
 
@@ -566,6 +612,121 @@
             showBackupToast('Готовим полную копию — это может занять около минуты…', 'success');
             window.location.href = this.dataset.url + '?files=' + (includeFiles ? '1' : '0');
         });
+    }
+
+    // ===== Полное восстановление из копии =====
+    const btnStartFullRestore = document.getElementById('btn-start-full-restore');
+    if (btnStartFullRestore) {
+        btnStartFullRestore.addEventListener('click', function() {
+            document.getElementById('full-restore-modal').style.display = 'flex';
+        });
+    }
+
+    function closeFullRestoreModal() {
+        document.getElementById('full-restore-modal').style.display = 'none';
+        document.getElementById('full-restore-file-input').value = '';
+    }
+
+    const btnDoFullRestore = document.getElementById('btn-do-full-restore');
+    if (btnDoFullRestore) {
+        btnDoFullRestore.addEventListener('click', function() {
+            const fileInput = document.getElementById('full-restore-file-input');
+            const file = fileInput.files[0];
+            const includeFiles = document.getElementById('full-restore-include-files').checked;
+
+            if (!file) {
+                showBackupToast('Выберите архив полной копии.', 'error');
+                return;
+            }
+            if (!confirm('ВНИМАНИЕ! Вся база будет заменена содержимым архива.\n\nЭто действие нельзя отменить. Продолжить?')) {
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('backup_file', file);
+            formData.append('files', includeFiles ? '1' : '0');
+
+            this.disabled = true;
+            this.textContent = 'Загрузка...';
+
+            fetch('/orders/api/start-full-restore/', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken')
+                }
+            })
+            .then(r => r.json())
+            .then(data => {
+                this.disabled = false;
+                this.textContent = 'Восстановить';
+                if (!data.success) {
+                    showBackupToast('Ошибка: ' + (data.error || 'неизвестная'), 'error');
+                    return;
+                }
+                closeFullRestoreModal();
+                startFullRestoreProgress(data.job);
+            })
+            .catch(err => {
+                console.error(err);
+                this.disabled = false;
+                this.textContent = 'Восстановить';
+                showBackupToast('Ошибка сети при загрузке архива.', 'error');
+            });
+        });
+    }
+
+    function startFullRestoreProgress(job) {
+        const overlay = document.getElementById('full-restore-progress');
+        const text = document.getElementById('full-restore-progress-text');
+        const report = document.getElementById('full-restore-report');
+        const actions = document.getElementById('full-restore-actions');
+
+        overlay.style.display = 'flex';
+        report.style.display = 'none';
+        actions.style.display = 'none';
+        text.textContent = 'Запуск…';
+
+        const timer = setInterval(function() {
+            fetch('/orders/api/full-restore-status/?job=' + encodeURIComponent(job), {cache: 'no-store'})
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success) return;
+                    const st = data.status || {};
+
+                    if (st.state === 'starting' || st.state === 'running') {
+                        text.textContent = st.step || 'Восстановление…';
+                        return;
+                    }
+
+                    clearInterval(timer);
+                    text.textContent = (st.state === 'done')
+                        ? 'Готово.'
+                        : 'Восстановление завершилось с ошибкой.';
+                    report.style.display = 'block';
+                    actions.style.display = 'block';
+
+                    const rep = st.report || {};
+                    let html = '';
+                    if (st.state === 'done' && rep.ok) {
+                        html = '<div style="color: #0B8661;">Проверено таблиц: ' + (rep.tables || 0) +
+                               ', файлов: ' + (rep.media_files || 0) + '. Расхождений нет.</div>';
+                    } else {
+                        if (st.error) {
+                            html += '<div style="color: #a03a35; margin-bottom: 6px;">' + st.error + '</div>';
+                        }
+                        const list = rep.mismatches || [];
+                        if (list.length) {
+                            html += '<div style="max-height: 240px; overflow: auto; font-family: monospace; font-size: 0.75rem; color: #a03a35;">' +
+                                    list.slice(0, 50).map(x => '• ' + x).join('<br>') + '</div>';
+                        }
+                    }
+                    report.innerHTML = html;
+                })
+                .catch(function() {
+                    // Служба перезапускается — просто ждём следующего опроса.
+                });
+        }, 2000);
     }
 
     // Открытие модалки

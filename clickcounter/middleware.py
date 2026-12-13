@@ -111,3 +111,68 @@ class LoginRequiredMiddleware:
         if allowed is None:
             allowed = getattr(settings, 'BUKVA_ALLOWED_IPS', [])
         return bool(allowed) and self._client_ip(request) in allowed
+
+
+# ============================================================================
+# РЕЖИМ ОБСЛУЖИВАНИЯ ВО ВРЕМЯ ВОССТАНОВЛЕНИЯ ИЗ ПОЛНОЙ КОПИИ
+# ============================================================================
+
+MAINTENANCE_HTML = """<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="refresh" content="5">
+    <title>Идёт восстановление — Типография «Буква А»</title>
+    <style>
+        body { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+               background: #f4faf6; color: #24352f; display: flex;
+               align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+        .card { background: #fff; border: 1px solid #dce6e1; border-radius: 16px;
+                padding: 2rem 2.4rem; max-width: 520px; text-align: center;
+                box-shadow: 0 12px 32px rgba(16, 40, 32, 0.07); }
+        h1 { font-size: 1.25rem; margin: 0 0 0.7rem; color: #0B8661; }
+        p { margin: 0.4rem 0; color: #5b6b64; font-size: 0.95rem; line-height: 1.5; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Идёт восстановление из резервной копии</h1>
+        <p>База и файлы заменяются. Это может занять несколько минут.</p>
+        <p>Страница обновится автоматически — закрывать её не нужно.</p>
+    </div>
+</body>
+</html>
+"""
+
+
+class RestoreMaintenanceMiddleware:
+    """
+    Пока идёт восстановление из полной копии, все страницы отдают 503.
+
+    Проверяет только файл статуса (backups_tmp/restore_status.json)
+    и в базу не ходит — её в этот момент как раз заменяют.
+
+    Доступной остаётся страница статуса восстановления: её опрашивает
+    интерфейс, а база для неё не нужна.
+    """
+
+    # Адреса, которые не блокируются.
+    ALLOWED_PREFIXES = ('/orders/api/full-restore-status/',)
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        # Импорт внутри метода: при старте Django приложение orders
+        # может быть ещё не загружено.
+        from orders.full_restore import is_maintenance
+
+        if is_maintenance() and not request.path_info.startswith(self.ALLOWED_PREFIXES):
+            from django.http import HttpResponse
+            return HttpResponse(
+                MAINTENANCE_HTML,
+                status=503,
+                content_type='text/html; charset=utf-8',
+            )
+        return self.get_response(request)
+
