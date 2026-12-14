@@ -38,6 +38,11 @@ var WC = {
     // Определяется в init().
     isEmbedded: false,
 
+    // true, если страница открыта внутри iframe на внутренней странице ИС
+    // (список калькуляторов). Это не клиентский режим: кнопки сотрудника
+    // остаются, но шапка скрыта и высота передаётся родителю.
+    isInternalEmbed: false,
+
     // Данные от API options (полная структура).
     options: null,
 
@@ -66,16 +71,21 @@ var WC = {
     init: function () {
         console.log('🚀 Инициализация страницы-калькулятора', this.config);
 
-        // Определяем, открыты ли мы внутри iframe. Если да — это режим
-        // встраивания на bukva-a.ru: показываем кнопку «Добавить в корзину»,
-        // скрываем собственный логотип и заголовок, убираем фон/тень обёртки,
-        // и сообщаем родителю нашу высоту, чтобы он подогнал iframe.
+        // Определяем режим встраивания:
+        //  • в iframe на сайте bukva-a.ru — клиентский режим (кнопка
+        //    «Добавить в корзину», скрытие шапки, передача высоты);
+        //  • во внутреннем iframe ИС — режим сотрудника: кнопки остаются,
+        //    но шапка тоже скрыта и высота передаётся родителю.
+        var inIframe = false;
         try {
-            this.isEmbedded = (window.self !== window.top);
+            inIframe = (window.self !== window.top);
         } catch (e) {
-            this.isEmbedded = false;
+            inIframe = false;
         }
-        console.log('🖼️ Режим встраивания (iframe):', this.isEmbedded);
+        this.isInternalEmbed = inIframe && !!this.config.isInternalEmbed;
+        this.isEmbedded = inIframe && !this.isInternalEmbed;
+        console.log('🖼️ Режим встраивания (iframe):', this.isEmbedded,
+                    'внутренний:', this.isInternalEmbed);
 
         // Мостик для price_orders.js: модуль кнопок «Создать новый заказ»
         // и «Добавить в имеющийся» берёт id просчёта отсюда.
@@ -85,9 +95,9 @@ var WC = {
             return self.state.lastProschetId || null;
         };
 
-        // Применяем встроенный режим: класс на <body>, скрытие шапки,
-        // отслеживание высоты и отправка её родителю.
-        if (this.isEmbedded) {
+        // Применяем встроенный режим (и на сайте, и во внутреннем iframe):
+        // класс на <body>, скрытие шапки, отслеживание высоты и отправка её родителю.
+        if (this.isEmbedded || this.isInternalEmbed) {
             this._setupEmbeddedMode();
         }
 
@@ -2861,12 +2871,30 @@ var WC = {
             self.state.lastProschetId = data.proschet_id;
 
             if (action === 'proschet') {
-                window.location.href = '/proschety/?proschet_id=' + data.proschet_id;
+                var proschetUrl = '/proschety/?proschet_id=' + data.proschet_id;
+                if (self.isInternalEmbed) {
+                    try {
+                        window.top.location.href = proschetUrl;
+                        return;
+                    } catch (e) {
+                        // Если родитель недоступен — переходим внутри iframe.
+                    }
+                }
+                window.location.href = proschetUrl;
                 return;
             }
 
             if (action === 'template') {
-                window.location.href = '/shablony/?proschet_id=' + data.proschet_id;
+                var templateUrl = '/shablony/?proschet_id=' + data.proschet_id;
+                if (self.isInternalEmbed) {
+                    try {
+                        window.top.location.href = templateUrl;
+                        return;
+                    } catch (e) {
+                        // Если родитель недоступен — переходим внутри iframe.
+                    }
+                }
+                window.location.href = templateUrl;
                 return;
             }
 
@@ -2985,8 +3013,8 @@ var WC = {
      * Если открыто не в iframe — просто ничего не делаем.
      */
     _sendHeightToParent: function () {
-        // Если страница открыта НЕ внутри iframe — отправлять некому, выходим.
-        if (!this.isEmbedded) return;
+        // Отправляем только из iframe (сайт или внутренняя страница ИС).
+        if (!this.isEmbedded && !this.isInternalEmbed) return;
 
         // Высоту считаем через getBoundingClientRect().height —
         // это фактическая высота содержимого <body>, не зависящая
@@ -3044,6 +3072,10 @@ var WC = {
      *      В будущем, если сайт переедет на другой домен, поменять здесь.
      */
     _getParentOrigin: function () {
+        // Внутренний iframe ИС: родитель — тот же домен, referrer не нужен.
+        if (this.isInternalEmbed) {
+            return window.location.origin;
+        }
         try {
             // document.referrer — строка URL родителя. У нас получится
             // что-то вроде 'https://www.bukva-a.ru/vizitkicalc'.

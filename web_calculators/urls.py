@@ -9,6 +9,9 @@ from . import views
 app_name = 'web_calculators'
 
 urlpatterns = [
+    # Внутренняя страница ИС со списком калькуляторов (только для сотрудников).
+    path('manager/calculators/', views.manager_catalog, name='manager_catalog'),
+
     # Публичная HTML-страница калькулятора.
     path('<slug:slug>/', views.web_calculator_view, name='calculator'),
 

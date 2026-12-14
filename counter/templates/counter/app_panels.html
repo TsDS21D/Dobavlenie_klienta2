@@ -245,6 +245,18 @@
         </a>
     </div>
 
+    <!-- Панель калькуляторов (внутренняя страница сотрудника) -->
+    <div class="nav-panel nav-calculators">
+        <div class="nav-info">
+            <strong>Калькуляторы</strong>
+            <div>Быстрый расчёт</div>
+        </div>
+        <a href="{% url 'web_calculators:manager_catalog' %}"
+           class="nav-btn {% if active_app == 'web_calculators' %}nav-btn-active{% else %}nav-btn-inactive{% endif %}">
+            {% if active_app == 'web_calculators' %}На экране{% else %}Открыть{% endif %}
+        </a>
+    </div>
+
     <!-- Панель заказов и изделий -->
     <div class="nav-panel nav-orders">
         <div class="nav-info">

@@ -1,0 +1,53 @@
+{% extends "orders/base.html" %}
+{% load static %}
+
+{% block title %}Калькуляторы{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}">
+{% endblock %}
+
+{% block content %}
+
+    <h1>
+        <img src="{% static 'orders/img/logo300.png' %}"
+             alt='Типография "Буква А"'
+             title='Типография "Буква А"'
+             width="130">
+        Калькуляторы
+    </h1>
+
+    <div class="wc-catalog">
+        {% for calculator in calculators %}
+            <section class="wc-catalog-item">
+                <button type="button"
+                        class="wc-catalog-item__toggle"
+                        aria-expanded="false"
+                        aria-controls="wc-catalog-body-{{ calculator.slug }}">
+                    <span class="wc-catalog-item__name">{{ calculator.name }}</span>
+                    <svg class="wc-catalog-item__arrow" width="20" height="20"
+                         viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true" focusable="false">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+
+                <div class="wc-catalog-item__body"
+                     id="wc-catalog-body-{{ calculator.slug }}"
+                     hidden>
+                    <iframe class="wc-catalog-frame"
+                            data-src="{% url 'web_calculators:calculator' calculator.slug %}?embed=internal"
+                            title="Калькулятор {{ calculator.name }}"></iframe>
+                </div>
+            </section>
+        {% empty %}
+            <div class="wc-catalog-empty">Нет доступных калькуляторов.</div>
+        {% endfor %}
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'web_calculators/js/manager_catalog.js' %}?v=2"></script>
+{% endblock %}

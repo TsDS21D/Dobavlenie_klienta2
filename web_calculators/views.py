@@ -42,6 +42,10 @@ from .services import (
 )
 
 
+# Калькуляторы, показываемые на внутренней странице ИС «Калькуляторы».
+MANAGER_CALCULATOR_SLUGS = ('vizitki', 'listovki')
+
+
 # ============================================================================
 # ПУБЛИЧНАЯ HTML-СТРАНИЦА (для тестов)
 # ============================================================================
@@ -61,6 +65,10 @@ def web_calculator_view(request, slug):
     """
     calculator = get_object_or_404(WebCalculator, slug=slug, is_active=True)
 
+    # Внутреннее встраивание в iframe на странице ИС: в отличие от iframe
+    # на сайте bukva-a.ru, остаются доступны действия сотрудника.
+    internal_embed = request.GET.get('embed') == 'internal'
+
     # Кнопки-варианты одной линейки (например: прямоугольные / произвольные / круглые).
     lineup_calculators = []
     if calculator.lineup:
@@ -78,12 +86,39 @@ def web_calculator_view(request, slug):
         # только сотрудникам: сама страница нужна и клиентам в iframe
         # на bukva-a.ru, но действия доступны только в ИС.
         'is_staff': request.user.is_staff,
+        # Внутренний iframe: JS не включает клиентский режим, но скрывает
+        # шапку и передаёт родителю высоту.
+        'internal_embed': internal_embed,
     })
     # Разрешаем встраивать только с bukva-a.ru (и со своего домена — на случай тестов).
     response['Content-Security-Policy'] = (
         "frame-ancestors 'self' https://bukva-a.ru https://www.bukva-a.ru"
     )
     return response
+
+
+# ============================================================================
+# ВНУТРЕННЯЯ СТРАНИЦА ИС: СПИСОК КАЛЬКУЛЯТОРОВ
+# ============================================================================
+
+@login_required(login_url='/login/')
+def manager_catalog(request):
+    """
+    Страница сотрудника со списком калькуляторов.
+
+    Пока показывает только калькуляторы из MANAGER_CALCULATOR_SLUGS.
+    Каждый калькулятор раскрывается прямо на странице в iframe.
+    """
+    calculators = (
+        WebCalculator.objects
+        .filter(slug__in=MANAGER_CALCULATOR_SLUGS, is_active=True)
+        .order_by('order', 'name')
+    )
+    return render(request, 'web_calculators/manager_catalog.html', {
+        'calculators': calculators,
+        # Подсветка пункта «Калькуляторы» в общей правой панели.
+        'active_app': 'web_calculators',
+    })
 
 
 # ============================================================================

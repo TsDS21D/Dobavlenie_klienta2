@@ -233,10 +233,10 @@ body {
     top: calc(100% + 2px);
     left: 0;
     width: 100%;
-    min-width: 360px;
-    min-width: min(360px, 90vw);
+    min-width: 22.5rem;
+    min-width: min(22.5rem, 90vw);
     max-width: calc(100vw - 2rem);
-    max-height: 320px;
+    max-height: 20rem;
     overflow-y: auto;
     background: #fff;
     border: 1px solid #0B8661;
@@ -274,7 +274,7 @@ body {
 
 .wc-paper-group-title .toggle-icon {
     display: inline-block;
-    width: 14px;
+    width: 0.875rem;
     font-size: 0.6rem;
     color: #999;
     text-align: center;
@@ -376,8 +376,8 @@ body {
 }
 
 .wc-checkbox input[type="checkbox"] {
-    width: 20px;
-    height: 20px;
+    width: 1.25rem;
+    height: 1.25rem;
     cursor: pointer;
     accent-color: #0B8661;
 }
@@ -470,7 +470,7 @@ body {
 /* SVG-превью — до 260px по ширине. */
 .wc-preview svg {
     width: 100%;
-    max-width: 260px;
+    max-width: 16.25rem;
     height: auto;
     display: block;
     margin: 0 auto;
@@ -579,7 +579,7 @@ body {
     background: #0B8661;
     color: white;
     flex: 1;
-    min-width: 120px;
+    min-width: 7.5rem;
 }
 
 .wc-btn-primary:hover {
@@ -599,7 +599,7 @@ body {
     background: #2282d0;
     color: white;
     flex: 1;
-    min-width: 120px;
+    min-width: 7.5rem;
 }
 
 .wc-btn-secondary:hover {
@@ -825,8 +825,8 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     border-radius: 50%;
     background: #b9d9c7;
     color: #0B8661;
@@ -862,8 +862,8 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     border-radius: 50%;
     background: #b9d9c7;
     color: #0B8661;
@@ -923,7 +923,7 @@ body {
 
 .wc-layout {
     /* Форма — резиновая, превью — 300 px, цена — 320 px. */
-    grid-template-columns: minmax(0, 1fr) 300px 320px;
+    grid-template-columns: minmax(0, 1fr) 18.75rem 20rem;
     gap: 1.5rem;
 }
 
@@ -983,7 +983,7 @@ body {
 .wc-field input[type="text"],
 .wc-field select,
 .wc-paper-trigger {
-    min-height: 46px;
+    min-height: 2.875rem;
     padding: 0.55rem 0.75rem;
     border: 1.5px solid #dce6e1;
     border-radius: 10px;
@@ -1027,7 +1027,7 @@ body {
     border: 1px solid #cfe3d9;
     border-radius: 12px;
     box-shadow: 0 14px 36px rgba(16, 40, 32, 0.14);
-    max-height: 340px;
+    max-height: 21.25rem;
 }
 
 /* Список, открывающийся вверх: тираж стоит у нижнего края карточки,
@@ -1088,8 +1088,8 @@ body {
 }
 
 .wc-checkbox input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
 }
 
 .wc-size-row {
@@ -1230,7 +1230,7 @@ body {
 
 @media (max-width: 1100px) {
     .wc-layout {
-        grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-columns: minmax(0, 1fr) 20rem;
         gap: 1.25rem;
     }
 }
@@ -1325,6 +1325,97 @@ body.wc-embedded .wc-header {
     display: none;
 }
 
+/* ==================== ВНУТРЕННИЙ iframe ИС: КОМПАКТНЫЙ ВИД ==================== */
+/*
+   Класс wc-internal ставится на <html> только для ?embed=internal —
+   калькулятор на внутренней странице ИС «Калькуляторы».
+   Уменьшаем весь интерфейс до 90%: шрифты, поля, отступы и колонки
+   считаются от font-size корня (размеры в rem).
+*/
+html.wc-internal {
+    font-size: 90%;
+}
+
+/* Правые блоки (превью и результат) — дополнительно компактнее. */
+html.wc-internal .wc-sidebar {
+    gap: 0.6rem;
+}
+
+html.wc-internal .wc-preview {
+    padding: 0.6rem;
+}
+
+html.wc-internal .wc-preview svg {
+    max-width: 13rem;
+}
+
+/* Для «стопки» и «листа» превью и так компактное — не увеличиваем его. */
+html.wc-internal .wc-page--stack .wc-preview svg,
+html.wc-internal .wc-page--sheet .wc-preview svg {
+    max-width: 6.5rem;
+}
+
+html.wc-internal .wc-preview-note {
+    margin-top: 0.4rem;
+    font-size: 0.7rem;
+}
+
+html.wc-internal .wc-result {
+    padding: 0.95rem 0.9rem 0.85rem;
+}
+
+html.wc-internal .wc-result-price,
+html.wc-internal .wc-result-price-pending {
+    font-size: 1.85rem;
+}
+
+html.wc-internal .wc-result-price {
+    margin-bottom: 0.1rem;
+}
+
+html.wc-internal .wc-result-per-unit {
+    font-size: 0.85rem;
+    margin-bottom: 0.5rem;
+}
+
+html.wc-internal .wc-result-placeholder {
+    font-size: 0.85rem;
+}
+
+html.wc-internal .wc-result-details {
+    gap: 0.25rem;
+    font-size: 0.82rem;
+    padding-top: 0.5rem;
+}
+
+html.wc-internal .wc-result-details .row {
+    gap: 0.35rem;
+}
+
+html.wc-internal .wc-result-actions {
+    gap: 0.35rem;
+    margin: 0 0 0.8rem;
+}
+
+html.wc-internal .wc-result .wc-btn {
+    padding: 0.5rem 0.7rem;
+    border-radius: 8px;
+    font-size: 0.86rem;
+}
+
+html.wc-internal .wc-result-create-proschet {
+    margin: 0.65rem 0 0.35rem;
+}
+
+html.wc-internal .wc-result-add-to-cart {
+    margin: 0.65rem 0 0.85rem;
+}
+
+html.wc-internal .wc-result-error {
+    font-size: 0.9rem;
+    padding: 0.3rem 0;
+}
+
 /* ==================== СХЕМА ВЫДАЧИ (ТИП «СТОПКА») ==================== */
 /*
    Для калькуляторов с preview_style = 'stack' (наклейки):
@@ -1348,7 +1439,7 @@ body.wc-embedded .wc-header {
 
 .wc-page--stack .wc-preview svg,
 .wc-page--sheet .wc-preview svg {
-    max-width: 120px;
+    max-width: 7.5rem;
 }
 
 /* Блок раскладки на листе (тип «На листе с насечкой»). */
@@ -1364,7 +1455,7 @@ body.wc-embedded .wc-header {
 .wc-sheet svg {
     display: block;
     margin: 0 auto;
-    height: 240px;
+    height: 15rem;
     width: auto;
     max-width: 100%;
 }
@@ -1423,7 +1514,7 @@ body.wc-embedded .wc-header {
 .wc-delivery svg {
     display: block;
     width: 100%;
-    max-width: 232px;
+    max-width: 14.5rem;
     height: auto;
     margin: 0 auto;
 }
