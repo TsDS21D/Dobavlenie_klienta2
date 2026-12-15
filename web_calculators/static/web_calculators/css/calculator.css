@@ -1416,6 +1416,19 @@ html.wc-internal .wc-result-error {
     padding: 0.3rem 0;
 }
 
+/* Внутренний iframe уже 1100px. При компактном масштабе 90%
+   трёхколоночная сетка помещается начиная примерно с 991px. */
+@media (min-width: 991px) and (max-width: 1100px) {
+    html.wc-internal .wc-layout {
+        grid-template-columns: minmax(0, 1fr) 18.75rem 20rem;
+        gap: 1.5rem;
+    }
+
+    html.wc-internal .wc-sidebar {
+        display: contents;
+    }
+}
+
 /* ==================== СХЕМА ВЫДАЧИ (ТИП «СТОПКА») ==================== */
 /*
    Для калькуляторов с preview_style = 'stack' (наклейки):
