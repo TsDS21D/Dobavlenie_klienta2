@@ -9,11 +9,60 @@
  *  3. Принимает от калькулятора высоту и подгоняет iframe.
  *  4. Если калькулятор уводит на другую страницу ИС (просчёт, шаблон,
  *     заказ), открывает её в основном окне, а не внутри карточки.
+ *  5. Сохраняет позицию прокрутки при изменении высоты страницы.
  */
 
 "use strict";
 
 (function () {
+
+    // Исходное значение inline-стиля min-height у body (обычно пустое —
+    // тогда действует CSS-правило min-height: 100vh).
+    var baseBodyMinHeight = document.body.style.minHeight;
+    var temporaryMinHeightActive = false;
+
+    function getPageScrollY() {
+        return window.pageYOffset || document.documentElement.scrollTop || 0;
+    }
+
+    function restoreBodyMinHeight() {
+        if (temporaryMinHeightActive) {
+            document.body.style.minHeight = baseBodyMinHeight;
+            temporaryMinHeightActive = false;
+        }
+    }
+
+    /**
+     * Сохраняет позицию прокрутки после изменения высоты страницы.
+     * Если документ стал ниже текущей прокрутки, временно увеличивает
+     * минимальную высоту body, чтобы браузер не подтянул страницу вверх.
+     */
+    function preserveScrollPosition(scrollY) {
+        document.body.style.minHeight = baseBodyMinHeight;
+        temporaryMinHeightActive = false;
+
+        var naturalHeight = document.documentElement.scrollHeight;
+        var neededHeight = Math.ceil(scrollY + window.innerHeight);
+
+        if (naturalHeight < neededHeight) {
+            document.body.style.minHeight = neededHeight + 'px';
+            temporaryMinHeightActive = true;
+        }
+
+        if (getPageScrollY() !== scrollY) {
+            window.scrollTo(0, scrollY);
+        }
+    }
+
+    /**
+     * Когда пользователь прокрутил страницу до самого верха, временная
+     * минимальная высота больше не нужна.
+     */
+    function clearTemporaryMinHeightAtTop() {
+        if (temporaryMinHeightActive && getPageScrollY() <= 0) {
+            restoreBodyMinHeight();
+        }
+    }
 
     /**
      * Находит iframe, которому принадлежит источник сообщения,
@@ -23,7 +72,9 @@
         var frames = document.querySelectorAll('.wc-catalog-frame');
         for (var i = 0; i < frames.length; i++) {
             if (frames[i].contentWindow === source) {
+                var scrollY = getPageScrollY();
                 frames[i].style.height = height + 'px';
+                preserveScrollPosition(scrollY);
                 return;
             }
         }
@@ -34,6 +85,7 @@
      * Здесь только переключение состояния; загрузка iframe — в обработчике клика.
      */
     function toggleItem(item, toggle, body) {
+        var scrollY = getPageScrollY();
         var willOpen = body.hidden;
 
         body.hidden = !willOpen;
@@ -47,6 +99,8 @@
                 frame.src = src;
             }
         }
+
+        preserveScrollPosition(scrollY);
     }
 
     /**
@@ -145,6 +199,9 @@
     function init() {
         // Индикатор связи в иконке вкладки.
         initStatusWebSocket();
+
+        // Сброс временной минимальной высоты, когда страница вернулась наверх.
+        window.addEventListener('scroll', clearTemporaryMinHeightAtTop, { passive: true });
 
         // Клик по кнопке выбора калькулятора «Наклейки» или по заголовку карточки.
         document.addEventListener('click', function (event) {
