@@ -93,6 +93,81 @@ web_calculators/static/web_calculators/css/manager_catalog.css
     background: #ffffff;
 }
 
+/* Скрытый iframe: у него есть собственный display, поэтому атрибут hidden
+   нужно поддержать явно. */
+.wc-catalog-frame[hidden] {
+    display: none;
+}
+
+/* ==================== КАРТОЧКА «НАКЛЕЙКИ» ==================== */
+
+.wc-sticker-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.wc-sticker-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.35rem 0.25rem 0.75rem;
+    border: 1px solid #d6d6d6;
+    border-radius: 12px;
+}
+
+.wc-sticker-group__title {
+    margin: 0;
+    color: #333333;
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.wc-sticker-group__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.wc-sticker-button {
+    display: inline-block;
+    padding: 0.5rem 0.95rem;
+    border: 1px solid #0B8661;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #0B8661;
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wc-sticker-button:hover {
+    background: #eaf6ef;
+}
+
+.wc-sticker-button:focus-visible {
+    outline: 2px solid #0B8661;
+    outline-offset: 2px;
+}
+
+.wc-sticker-button.is-active {
+    background: #0B8661;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(11, 134, 97, 0.2);
+}
+
+.wc-sticker-button.is-active:hover {
+    background: #0B8661;
+}
+
 /* ==================== ПУСТОЙ СПИСОК ==================== */
 
 .wc-catalog-empty {

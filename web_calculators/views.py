@@ -45,6 +45,15 @@ from .services import (
 # Калькуляторы, показываемые на внутренней странице ИС «Калькуляторы».
 MANAGER_CALCULATOR_SLUGS = ('vizitki', 'listovki')
 
+# Карточка «Наклейки» на внутренней странице:
+# простая кнопка и три группы плоттерной резки.
+MANAGER_STICKER_SIMPLE_SLUG = 'pryamougolnye-naklejki'
+MANAGER_STICKER_PLOTTER_GROUPS = (
+    ('На листе с насечкой', 'plotter-na-liste'),
+    ('Каждая наклейка отдельно', 'plotter-kazhdaya-otdelno'),
+    ('Каждая отдельно с полем', 'plotter-kazhdaya-otdelno-s-polem'),
+)
+
 
 # ============================================================================
 # ПУБЛИЧНАЯ HTML-СТРАНИЦА (для тестов)
@@ -114,8 +123,40 @@ def manager_catalog(request):
         .filter(slug__in=MANAGER_CALCULATOR_SLUGS, is_active=True)
         .order_by('order', 'name')
     )
+
+    # Карточка «Наклейки»: простая кнопка и три группы плоттерной резки.
+    # Кнопка группы открывает первый по порядку калькулятор её линейки;
+    # остальные формы переключаются кнопками линейки внутри iframe.
+    sticker_simple = (
+        WebCalculator.objects
+        .filter(slug=MANAGER_STICKER_SIMPLE_SLUG, is_active=True)
+        .first()
+    )
+
+    lineup_names = [lineup for _, lineup in MANAGER_STICKER_PLOTTER_GROUPS]
+    lineup_calculators = (
+        WebCalculator.objects
+        .filter(lineup__in=lineup_names, is_active=True)
+        .order_by('order', 'id')
+    )
+    first_by_lineup = {}
+    for calculator in lineup_calculators:
+        if calculator.lineup not in first_by_lineup:
+            first_by_lineup[calculator.lineup] = calculator
+
+    sticker_plotter_groups = []
+    for title, lineup in MANAGER_STICKER_PLOTTER_GROUPS:
+        calculator = first_by_lineup.get(lineup)
+        if calculator:
+            sticker_plotter_groups.append({
+                'title': title,
+                'calculator': calculator,
+            })
+
     return render(request, 'web_calculators/manager_catalog.html', {
         'calculators': calculators,
+        'sticker_simple': sticker_simple,
+        'sticker_plotter_groups': sticker_plotter_groups,
         # Подсветка пункта «Калькуляторы» в общей правой панели.
         'active_app': 'web_calculators',
     })

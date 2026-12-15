@@ -4,7 +4,7 @@
 {% block title %}Калькуляторы{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}">
+<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}?v=4">
 {% endblock %}
 
 {% block content %}
@@ -44,10 +44,60 @@
         {% empty %}
             <div class="wc-catalog-empty">Нет доступных калькуляторов.</div>
         {% endfor %}
+
+        {% if sticker_simple or sticker_plotter_groups %}
+            <section class="wc-catalog-item">
+                <button type="button"
+                        class="wc-catalog-item__toggle"
+                        aria-expanded="false"
+                        aria-controls="wc-catalog-body-stickers">
+                    <span class="wc-catalog-item__name">Наклейки</span>
+                    <svg class="wc-catalog-item__arrow" width="20" height="20"
+                         viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true" focusable="false">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+
+                <div class="wc-catalog-item__body"
+                     id="wc-catalog-body-stickers"
+                     hidden>
+                    <div class="wc-sticker-picker">
+                        {% if sticker_simple %}
+                            <button type="button"
+                                    class="wc-sticker-button"
+                                    data-src="{% url 'web_calculators:calculator' sticker_simple.slug %}?embed=internal">
+                                Простые прямоугольные наклейки
+                            </button>
+                        {% endif %}
+
+                        {% if sticker_plotter_groups %}
+                            <div class="wc-sticker-group">
+                                <h2 class="wc-sticker-group__title">Плоттерная резка</h2>
+                                <div class="wc-sticker-group__buttons">
+                                    {% for group in sticker_plotter_groups %}
+                                        <button type="button"
+                                                class="wc-sticker-button"
+                                                data-src="{% url 'web_calculators:calculator' group.calculator.slug %}?embed=internal">
+                                            {{ group.title }}
+                                        </button>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <iframe class="wc-catalog-frame wc-sticker-frame"
+                            title="Калькулятор наклеек"
+                            hidden></iframe>
+                </div>
+            </section>
+        {% endif %}
     </div>
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'web_calculators/js/manager_catalog.js' %}?v=2"></script>
+<script src="{% static 'web_calculators/js/manager_catalog.js' %}?v=4"></script>
 {% endblock %}

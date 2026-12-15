@@ -35,7 +35,7 @@
              Ряд стоит над всеми тремя блоками и занимает всю ширину. -->
         <nav class="wc-lineup">
             {% for item in lineup_calculators %}
-            <a href="{% url 'web_calculators:calculator' item.slug %}"
+            <a href="{% url 'web_calculators:calculator' item.slug %}{% if internal_embed %}?embed=internal{% endif %}"
                class="wc-lineup__item{% if item.id == calculator.id %} wc-lineup__item--active{% endif %}">
                 {{ item.lineup_label|default:item.name }}
             </a>

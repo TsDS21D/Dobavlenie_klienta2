@@ -5,6 +5,7 @@
  * Что делает:
  *  1. Раскрывает/сворачивает карточку калькулятора (независимо от других).
  *  2. При первом раскрытии подгружает калькулятор в iframe (src из data-src).
+ *     Карточка «Наклейки» iframe сразу не грузит: калькулятор выбирается кнопкой.
  *  3. Принимает от калькулятора высоту и подгоняет iframe.
  *  4. Если калькулятор уводит на другую страницу ИС (просчёт, шаблон,
  *     заказ), открывает её в основном окне, а не внутри карточки.
@@ -41,9 +42,35 @@
 
         if (willOpen) {
             var frame = body.querySelector('.wc-catalog-frame');
-            if (frame && !frame.getAttribute('src')) {
-                frame.src = frame.getAttribute('data-src');
+            var src = frame ? frame.getAttribute('data-src') : '';
+            if (frame && src && !frame.getAttribute('src')) {
+                frame.src = src;
             }
+        }
+    }
+
+    /**
+     * Загружает выбранный калькулятор в общий iframe карточки «Наклейки»
+     * и подсвечивает нажатую кнопку.
+     * До первого нажатия кнопки iframe не загружается.
+     */
+    function openSticker(button) {
+        var src = button.getAttribute('data-src');
+        if (!src) return;
+
+        var body = button.closest('.wc-catalog-item__body');
+        if (!body) return;
+
+        var frame = body.querySelector('.wc-sticker-frame');
+        if (!frame) return;
+
+        body.querySelectorAll('.wc-sticker-button').forEach(function (item) {
+            item.classList.toggle('is-active', item === button);
+        });
+
+        frame.hidden = false;
+        if (frame.getAttribute('src') !== src) {
+            frame.src = src;
         }
     }
 
@@ -119,8 +146,14 @@
         // Индикатор связи в иконке вкладки.
         initStatusWebSocket();
 
-        // Клик по заголовку карточки.
+        // Клик по кнопке выбора калькулятора «Наклейки» или по заголовку карточки.
         document.addEventListener('click', function (event) {
+            var stickerButton = event.target.closest('.wc-sticker-button');
+            if (stickerButton) {
+                openSticker(stickerButton);
+                return;
+            }
+
             var toggle = event.target.closest('.wc-catalog-item__toggle');
             if (!toggle) return;
 
