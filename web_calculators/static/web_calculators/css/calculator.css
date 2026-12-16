@@ -480,7 +480,7 @@ body {
     font-size: 0.9rem;
     color: #888;
     font-style: italic;
-    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
 }
 
 /* ==================== БЛОК РЕЗУЛЬТАТА ==================== */
@@ -1131,8 +1131,8 @@ body {
 }
 
 .wc-preview-note {
-    margin-top: 0.6rem;
-    font-size: 0.8rem;
+    margin-bottom: 0.6rem;
+    font-size: 0.9rem;
     color: #8a9a93;
     font-style: normal;
 }
@@ -1356,8 +1356,8 @@ html.wc-internal .wc-page--sheet .wc-preview svg {
 }
 
 html.wc-internal .wc-preview-note {
-    margin-top: 0.4rem;
-    font-size: 0.7rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
 }
 
 html.wc-internal .wc-result {

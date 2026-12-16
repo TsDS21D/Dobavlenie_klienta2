@@ -60,6 +60,12 @@ var WC = {
     // Таймер debounce для автопересчёта (общий для всех полей).
     _debounceTimer: null,
 
+    // Черновик параметров наклеек в sessionStorage текущей вкладки.
+    stickerDraftKey: 'wc_sticker_draft_v1',
+
+    // Тираж, восстановленный из черновика (для блока тиража).
+    _restoredCirculation: null,
+
 
     // ========================================================================
     // 2. ИНИЦИАЛИЗАЦИЯ
@@ -101,6 +107,14 @@ var WC = {
             this._setupEmbeddedMode();
         }
 
+        // При уходе со страницы сохраняем параметры формы наклеек.
+        // Следующий калькулятор наклеек в этой же вкладке их подхватит.
+        if (this.isStickerCalculator()) {
+            window.addEventListener('pagehide', function () {
+                self.saveStickerDraft();
+            });
+        }
+
         // Схему выдачи «стопка» рисуем сразу по форме из шаблона,
         // не дожидаясь ответа API: иначе мелькает прямоугольная стопка.
         this.drawStackPreview();
@@ -119,6 +133,76 @@ var WC = {
                 console.error('Ошибка загрузки опций:', err);
                 this.showError('Не удалось загрузить параметры калькулятора. Обновите страницу.');
             });
+    },
+
+    /**
+     * true для калькуляторов наклеек — у них общий черновик параметров.
+     * Тип превью приходит из шаблона в WC_CONFIG.previewStyle.
+     */
+    isStickerCalculator: function () {
+        var style = this.config.previewStyle;
+        return style === 'stack' || style === 'stack_field' || style === 'sheet';
+    },
+
+    /**
+     * Читает черновик параметров наклеек из sessionStorage текущей вкладки.
+     */
+    loadStickerDraft: function () {
+        if (!this.isStickerCalculator()) return null;
+        try {
+            var raw = window.sessionStorage.getItem(this.stickerDraftKey);
+            if (!raw) return null;
+            var draft = JSON.parse(raw);
+            if (!draft || draft.version !== 1 || !Array.isArray(draft.components)) return null;
+            return draft;
+        } catch (e) {
+            return null;
+        }
+    },
+
+    /**
+     * Сохраняет текущие параметры формы наклеек в sessionStorage.
+     * Позволяет переносить их при переходе на другой калькулятор наклеек
+     * в той же вкладке (кнопки линейки и группы в каталоге).
+     */
+    saveStickerDraft: function () {
+        if (!this.isStickerCalculator() || !this.options || !this.state) return;
+        try {
+            var self = this;
+            var components = this.options.components.map(function (comp) {
+                var st = self.state[comp.id];
+                if (!st) return null;
+
+                var workQuantities = {};
+                if (st.work_quantities) {
+                    Object.keys(st.work_quantities).forEach(function (key) {
+                        workQuantities[key] = st.work_quantities[key];
+                    });
+                }
+
+                return {
+                    print_combo: st.print_combo,
+                    paper_id: st.paper_id,
+                    width_mm: st.width_mm,
+                    height_mm: st.height_mm,
+                    lamination_enabled: !!st.lamination_enabled,
+                    lamination_side: st.lamination_side,
+                    film_id: st.film_id,
+                    work_ids: Array.isArray(st.work_ids) ? st.work_ids.slice() : [],
+                    work_quantities: workQuantities
+                };
+            });
+            if (components.indexOf(null) !== -1) return;
+
+            window.sessionStorage.setItem(this.stickerDraftKey, JSON.stringify({
+                version: 1,
+                item_shape: this.options.calculator.item_shape,
+                circulation: this.state.circulation,
+                components: components
+            }));
+        } catch (e) {
+            // sessionStorage может быть недоступен (приватный режим и т.п.).
+        }
     },
 
     /**
@@ -148,6 +232,103 @@ var WC = {
     },
 
 
+    /**
+     * Применяет сохранённые параметры наклеек к состоянию компонента
+     * нового калькулятора. Переносятся только значения, доступные в цели.
+     *
+     * saved — состояние компонента из черновика;
+     * savedShape — форма изделия исходного калькулятора.
+     */
+    applyStickerDraftToComponent: function (comp, st, saved, savedShape) {
+        if (!saved) return;
+
+        // Печать.
+        if (saved.print_combo) {
+            (comp.print_options || []).forEach(function (opt) {
+                if (opt.value === saved.print_combo) st.print_combo = saved.print_combo;
+            });
+        }
+
+        // Бумага.
+        if (saved.paper_id !== null && saved.paper_id !== undefined) {
+            (comp.papers || []).forEach(function (paper) {
+                if (String(paper.id) === String(saved.paper_id)) {
+                    st.paper_id = paper.id;
+                }
+            });
+        }
+
+        // Размер. При переходе между кругом и прямоугольником/произвольной
+        // формой диаметр равен ширине; обратно получается квадрат.
+        var w = parseFloat(saved.width_mm);
+        var h = parseFloat(saved.height_mm);
+        if (isFinite(w) && isFinite(h)) {
+            var targetShape = this.options.calculator.item_shape;
+            if (targetShape === 'circle' || savedShape === 'circle') {
+                h = w;
+            }
+            if (targetShape === 'circle') {
+                var minDiameter = Math.max(comp.size.min_width_mm, comp.size.min_height_mm);
+                var maxDiameter = Math.min(comp.size.max_width_mm, comp.size.max_height_mm);
+                if (w >= minDiameter && w <= maxDiameter) {
+                    st.width_mm = w;
+                    st.height_mm = w;
+                }
+            } else if (
+                w >= comp.size.min_width_mm && w <= comp.size.max_width_mm &&
+                h >= comp.size.min_height_mm && h <= comp.size.max_height_mm
+            ) {
+                st.width_mm = w;
+                st.height_mm = h;
+            }
+        }
+
+        // Ламинация. Включаем только если в целевом калькуляторе она есть
+        // и выбранная бумага её допускает.
+        var targetPaper = null;
+        (comp.papers || []).forEach(function (paper) {
+            if (String(paper.id) === String(st.paper_id)) targetPaper = paper;
+        });
+        var canLaminate = !!(comp.lamination && comp.lamination.enabled && targetPaper && targetPaper.allow_lamination);
+        st.lamination_enabled = !!(canLaminate && saved.lamination_enabled);
+
+        if (comp.lamination && comp.lamination.enabled) {
+            if (saved.lamination_side) {
+                (comp.lamination.sides || []).forEach(function (side) {
+                    if (side.value === saved.lamination_side) st.lamination_side = saved.lamination_side;
+                });
+            }
+            if (saved.film_id !== null && saved.film_id !== undefined) {
+                (comp.lamination.films || []).forEach(function (film) {
+                    if (String(film.id) === String(saved.film_id)) st.film_id = film.id;
+                });
+            }
+        }
+
+        // Отмеченные дополнительные работы.
+        var savedWorkIds = Array.isArray(saved.work_ids) ? saved.work_ids : [];
+        var selectedWorkIds = [];
+        (comp.works || []).forEach(function (work) {
+            var selected = savedWorkIds.some(function (id) {
+                return String(id) === String(work.id);
+            });
+            if (selected) selectedWorkIds.push(work.id);
+        });
+        st.work_ids = selectedWorkIds;
+
+        // Количества для работ с полем «Количество».
+        if (saved.work_quantities && typeof saved.work_quantities === 'object') {
+            (comp.quantity_works || []).forEach(function (qw) {
+                var rawValue = saved.work_quantities[String(qw.id)];
+                if (rawValue === undefined || rawValue === null) return;
+                var quantity = parseInt(rawValue, 10);
+                if (isFinite(quantity) && quantity >= 1) {
+                    st.work_quantities[String(qw.id)] = quantity;
+                }
+            });
+        }
+    },
+
     // ========================================================================
     // 3. РЕНДЕР ФОРМЫ
     // ========================================================================
@@ -159,8 +340,21 @@ var WC = {
         var container = document.getElementById('wc-components-container');
         container.innerHTML = '';
 
+        // Черновик параметров наклеек из предыдущего калькулятора (если есть).
+        var stickerDraft = this.isStickerCalculator() ? this.loadStickerDraft() : null;
+
+        // Тираж из черновика применяем, только если он допустим в новом калькуляторе.
+        this._restoredCirculation = null;
+        if (stickerDraft) {
+            var calc = this.options.calculator;
+            var circ = Number(stickerDraft.circulation);
+            if (isFinite(circ) && circ >= calc.min_circulation && circ <= calc.max_circulation) {
+                this._restoredCirculation = circ;
+            }
+        }
+
         // Для каждого компонента — свой блок.
-        this.options.components.forEach(comp => {
+        this.options.components.forEach((comp, index) => {
             // Инициализируем состояние компонента.
             // Определяем размер по умолчанию (из пресета или первый доступный)
             var defW = comp.size.min_width_mm;
@@ -194,6 +388,14 @@ var WC = {
                 work_ids: [],
                 work_quantities: {}    // ID работы (строкой) → количество (число)
             };
+            if (stickerDraft && stickerDraft.components && stickerDraft.components[index]) {
+                this.applyStickerDraftToComponent(
+                    comp,
+                    this.state[comp.id],
+                    stickerDraft.components[index],
+                    stickerDraft.item_shape
+                );
+            }
             // Рендерим блок компонента и добавляем в контейнер.
             container.appendChild(this.buildComponentBlock(comp));
         });
@@ -301,7 +503,6 @@ var WC = {
         // У круга списка размеров нет: всегда видно одно поле «Диаметр».
         var row = document.createElement('div');
         row.className = 'wc-size-row';
-        if (hasPresets && !isCircle) row.classList.add('wc-hidden');
 
         // ===== ЯЧЕЙКА ШИРИНЫ =====
         var wCell = document.createElement('div');
@@ -395,14 +596,27 @@ var WC = {
             }
             sizeOptions.push({ value: 'custom', label: 'Свой размер' });
 
+            // Выбранный пресет определяем по текущим размерам из state:
+            // так после переноса параметров покажется либо подходящий пресет,
+            // либо «Свой размер» с полями ширины/высоты.
             var selectedSize = 'custom';
             if (hasPresets) {
-                selectedSize = 'preset_0';
-                comp.size.presets.forEach(function (p, index) {
-                    if (comp.default_size_preset_id && p.id === comp.default_size_preset_id) {
-                        selectedSize = 'preset_' + index;
+                var currentSize = this.state[comp.id];
+                for (var pi = 0; pi < comp.size.presets.length; pi++) {
+                    var preset = comp.size.presets[pi];
+                    if (
+                        Math.abs(preset.w - currentSize.width_mm) < 0.0001 &&
+                        Math.abs(preset.h - currentSize.height_mm) < 0.0001
+                    ) {
+                        selectedSize = 'preset_' + pi;
+                        break;
                     }
-                });
+                }
+            }
+            if (selectedSize === 'custom') {
+                row.classList.remove('wc-hidden');
+            } else {
+                row.classList.add('wc-hidden');
             }
 
             var selfSize = this;
@@ -1010,6 +1224,7 @@ var WC = {
             var input = document.createElement('input');
             input.type = 'checkbox';
             input.value = w.id;
+            input.checked = (self.state[comp.id].work_ids || []).indexOf(w.id) !== -1;
             input.addEventListener('change', function () {
                 var st = self.state[comp.id];
                 var wid = w.id;
@@ -1238,6 +1453,9 @@ var WC = {
 
         // === 1. Значение по умолчанию и список пресетов ===
         var defaultCirc = calc.default_circulation || minCirc;
+        var restoredCirc = this._restoredCirculation;
+        var hasRestoredCirc = restoredCirc !== null && restoredCirc !== undefined;
+        var initialCirc = hasRestoredCirc ? restoredCirc : defaultCirc;
         var hadPresets = presets.length > 0;
         // Если дефолт не входит в список пресетов — добавляем и сортируем.
         if (presets.indexOf(defaultCirc) === -1) {
@@ -1258,7 +1476,7 @@ var WC = {
         input.min = minCirc;
         input.max = maxCirc;
         input.step = step;
-        input.value = defaultCirc;
+        input.value = initialCirc;
         inputWrap.appendChild(input);
 
         wrap.appendChild(inputWrap);
@@ -1277,9 +1495,22 @@ var WC = {
         });
         circOptions.push({ value: 'custom', label: 'Свой тираж' });
 
+        var selectedCirc = String(initialCirc);
+        if (hasRestoredCirc) {
+            var restoredIsPreset = presets.some(function (v) {
+                return String(v) === selectedCirc;
+            });
+            if (restoredIsPreset) {
+                inputWrap.style.display = 'none';
+            } else {
+                selectedCirc = 'custom';
+                inputWrap.style.display = 'block';
+            }
+        }
+
         var circWidget = this._buildDropdown(
             circOptions,
-            String(defaultCirc),
+            selectedCirc,
             function (value) {
                 if (value === 'custom') {
                     // Показываем поле ручного ввода.
@@ -1342,7 +1573,7 @@ var WC = {
         });
 
         // Применяем округление (записывает корректное значение в state).
-        this.applyCirculationRounding(defaultCirc);
+        this.applyCirculationRounding(initialCirc);
     },
 
     /**

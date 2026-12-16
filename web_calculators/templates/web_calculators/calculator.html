@@ -11,7 +11,7 @@
 
     <!-- Стили страницы-калькулятора. -->
     <!-- Версия в URL — чтобы браузер не держал старый CSS. -->
-    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=6">
 
     <!-- CSRF-токен для AJAX-запросов (создание просчёта). -->
     <meta name="csrf-token" content="{{ csrf_token }}">
@@ -96,23 +96,26 @@
 
                     <!-- Визуализация размера изделия. -->
                     <div class="wc-preview">
+                        <div class="wc-preview-note">Размер изделия (пропорционально)</div>
                         <svg id="wc-size-preview" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
                             <!-- JS рисует прямоугольник и подписи сторон. -->
                         </svg>
-                        <div class="wc-preview-note">Размер изделия (пропорционально)</div>
                     </div>
 
                     {% if calculator.preview_style == 'sheet' %}
                     <!-- Раскладка на листе с насечкой: рисует JS по текущему размеру. -->
                     <div class="wc-sheet">
+                        <div class="wc-preview-note">Способ резки</div>
                         <svg id="wc-sheet-preview" xmlns="http://www.w3.org/2000/svg"
                              aria-hidden="true" focusable="false"></svg>
+                        <div class="wc-delivery-note">на листе 320х450 мм с насечкой по контуру</div>
                     </div>
                     {% endif %}
 
                     {% if calculator.preview_style == 'stack' or calculator.preview_style == 'stack_field' %}
                     <!-- Схема выдачи: наклейки отдаются отдельно, каждая на своём листе. -->
                     <div class="wc-delivery">
+                        <div class="wc-preview-note">Способ резки</div>
                         <svg viewBox="0 0 240 170" xmlns="http://www.w3.org/2000/svg"
                              id="wc-stack-preview" data-shape="{{ calculator.item_shape }}"
                              data-style="{{ calculator.preview_style }}"
@@ -158,7 +161,11 @@
                                 <line x1="162" y1="84" x2="186" y2="84"/>
                             </g>
                         </svg>
+                        {% if calculator.preview_style == 'stack_field' %}
+                        <div class="wc-delivery-note">каждая наклейка отдельно с полем вокруг насечки для более удобного удаления подложки</div>
+                        {% else %}
                         <div class="wc-delivery-note">каждая наклейка отдельно</div>
+                        {% endif %}
                     </div>
                     {% endif %}
 
@@ -182,6 +189,9 @@
         // Этот объект JS-код использует, чтобы знать, куда стучаться.
         window.WC_CONFIG = {
             slug: "{{ calculator.slug|escapejs }}",
+            // Тип превью нужен JS, чтобы сохранять параметры наклеек
+            // при переключении между их калькуляторами.
+            previewStyle: "{{ calculator.preview_style|escapejs }}",
             optionsUrl: "{% url 'web_calculators:options_api' calculator.slug %}",
             priceUrl: "{% url 'web_calculators:price_api' calculator.slug %}",
             createProschetUrl: "{% url 'web_calculators:create_proschet_api' calculator.slug %}",
@@ -207,7 +217,7 @@
     <!-- Кнопки «Создать новый заказ» и «Добавить в имеющийся» —
         тот же модуль, что на /proschety/ и /calculator/. -->
     <script src="{% static 'calculator/js/sections/price_orders.js' %}"></script>
-    <script src="{% static 'web_calculators/js/calculator.js' %}{% if internal_embed %}?v=3{% endif %}"></script>
+    <script src="{% static 'web_calculators/js/calculator.js' %}?v=4"></script>
 
 </body>
 </html>
