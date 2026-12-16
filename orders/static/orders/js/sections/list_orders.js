@@ -3656,12 +3656,23 @@ function handleStatusChange(event) {
                         data.product.components.forEach((comp, idx) => {
                             // Извлекаем размеры и вылеты (приоритет — многостраничному режиму)
                             let width = '—', height = '—', vyleta = '—';
+                            let fitColumns = '—', fitRows = '—', fitTotal = '—';
                             let mpDetailsHtml = '';
                             
                             if (comp.multipage) {
                                 width = comp.multipage.finished_width;
                                 height = comp.multipage.finished_height;
                                 vyleta = comp.multipage.vyleta;
+                                const multipageFit = calculateOrderMultipageFit(comp);
+                                if (multipageFit) {
+                                    fitColumns = multipageFit.fitH;
+                                    fitRows = multipageFit.fitV;
+                                    fitTotal = multipageFit.fitTotal;
+                                } else {
+                                    fitColumns = comp.multipage.fit_horizontal;
+                                    fitRows = comp.multipage.fit_vertical;
+                                    fitTotal = comp.multipage.fit_total;
+                                }
                                 const bookOrient = comp.multipage.booklet_orientation === 'portrait' ? 'Портретная' : 'Альбомная';
                                 mpDetailsHtml = `
                                     <div class="proschet-inline-field">
@@ -3681,6 +3692,9 @@ function handleStatusChange(event) {
                                 width = comp.vichisliniya.item_width;
                                 height = comp.vichisliniya.item_height;
                                 vyleta = comp.vichisliniya.vyleta;
+                                fitColumns = comp.vichisliniya.fit_horizontal;
+                                fitRows = comp.vichisliniya.fit_vertical;
+                                fitTotal = comp.vichisliniya.fit_total;
                             }
 
                             // Определяем классы для типа печати
@@ -3739,15 +3753,15 @@ function handleStatusChange(event) {
                                         <div style="display: flex; flex-wrap: wrap; gap: 0.8rem;">
                                             <div class="proschet-inline-field">
                                                 <span class="proschet-inline-field-label">Колонок:</span>
-                                                <span class="order-field-value">${comp.vichisliniya ? comp.vichisliniya.fit_horizontal : comp.multipage.fit_horizontal}</span>
+                                                <span class="order-field-value">${fitColumns}</span>
                                             </div>
                                             <div class="proschet-inline-field">
                                                 <span class="proschet-inline-field-label">Рядов:</span>
-                                                <span class="order-field-value">${comp.vichisliniya ? comp.vichisliniya.fit_vertical : comp.multipage.fit_vertical}</span>
+                                                <span class="order-field-value">${fitRows}</span>
                                             </div>
                                             <div class="proschet-inline-field">
                                                 <span class="proschet-inline-field-label">Изделий на листе:</span>
-                                                <span class="order-field-value">${comp.vichisliniya ? comp.vichisliniya.fit_total : comp.multipage.fit_total}</span>
+                                                <span class="order-field-value">${fitTotal}</span>
                                             </div>
                                         </div>
                                         ` : ''}
@@ -3910,6 +3924,80 @@ function handleStatusChange(event) {
         });
     }
 
+    /**
+     * Пересчитывает раскладку многостраничного компонента по тем же правилам,
+     * что и предпросмотр в /proschety/ (calculateMultipageFitting).
+     * В снимке заказа сохранённые fit_* могут быть от старого расчёта:
+     * для скрепки количество по горизонтали и вертикали считается в разворотах.
+     */
+    function calculateOrderMultipageFit(comp) {
+        const mp = comp.multipage;
+        if (!mp) return null;
+
+        const sheetW = parseFloat(comp.sheet_width) || 0;
+        const sheetH = parseFloat(comp.sheet_height) || 0;
+        const margin = parseFloat(comp.margin) || 0;
+        const itemW = parseFloat(mp.finished_width) || 0;
+        const itemH = parseFloat(mp.finished_height) || 0;
+        const gap = parseFloat(mp.vyleta) || 0;
+
+        if (!sheetW || !sheetH || !itemW || !itemH) return null;
+
+        const printableW = sheetW - 2 * margin;
+        const printableH = sheetH - 2 * margin;
+        if (printableW <= 0 || printableH <= 0) return null;
+
+        const countItems = (available, size, gapValue) => {
+            if (size <= 0) return 0;
+            const step = size + gapValue;
+            if (step <= 0) return 0;
+            return Math.floor((available + gapValue) / step);
+        };
+
+        const isStapled = (mp.binding_name || '').toLowerCase().includes('скрепка');
+        const bookletOrient = mp.booklet_orientation || 'portrait';
+
+        let landX, landY, totalLand, portX, portY, totalPort;
+
+        if (isStapled) {
+            const spreadW = bookletOrient === 'portrait' ? itemW * 2 : itemW;
+            const spreadH = bookletOrient === 'portrait' ? itemH : itemH * 2;
+            landX = countItems(printableW, spreadW, gap);
+            landY = countItems(printableH, spreadH, gap);
+            totalLand = landX * landY;
+            portX = countItems(printableW, spreadH, gap);
+            portY = countItems(printableH, spreadW, gap);
+            totalPort = portX * portY;
+        } else {
+            landX = countItems(printableW, itemW, gap);
+            landY = countItems(printableH, itemH, gap);
+            totalLand = landX * landY;
+            portX = countItems(printableW, itemH, gap);
+            portY = countItems(printableH, itemW, gap);
+            totalPort = portX * portY;
+        }
+
+        let orientation = mp.fit_selected_orientation || 'auto';
+        if (orientation === 'auto') {
+            orientation = totalLand >= totalPort ? 'landscape' : 'portrait';
+        }
+
+        let fitH, fitV, fitTotal;
+        if (orientation === 'landscape') {
+            fitH = landX;
+            fitV = landY;
+            fitTotal = totalLand;
+        } else {
+            fitH = portX;
+            fitV = portY;
+            fitTotal = totalPort;
+        }
+
+        if (isStapled) fitTotal *= 2;
+
+        return { fitH, fitV, fitTotal, orientation };
+    }
+
     // Функция для отрисовки схемы одного компонента на листе
     function drawOrderComponentViz(comp) {
         const canvases = document.querySelectorAll(`.order-viz-canvas[data-comp-id="${comp.id}"]`);
@@ -3941,6 +4029,15 @@ function handleStatusChange(event) {
             fitH = parseInt(comp.vichisliniya.fit_horizontal) || 0;
             fitV = parseInt(comp.vichisliniya.fit_vertical) || 0;
             effectiveOrient = comp.vichisliniya.fit_selected_orientation || 'landscape';
+        }
+
+        if (isMultipage) {
+            const multipageFit = calculateOrderMultipageFit(comp);
+            if (multipageFit) {
+                fitH = multipageFit.fitH;
+                fitV = multipageFit.fitV;
+                effectiveOrient = multipageFit.orientation;
+            }
         }
 
         const isDuplex = comp.printing_mode === 'duplex';
