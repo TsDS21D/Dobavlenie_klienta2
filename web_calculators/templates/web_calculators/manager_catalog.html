@@ -4,7 +4,7 @@
 {% block title %}Калькуляторы{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}?v=5">
 {% endblock %}
 
 {% block content %}
@@ -65,25 +65,33 @@
                      hidden>
                     <div class="wc-sticker-picker">
                         {% if sticker_simple %}
-                            <button type="button"
-                                    class="wc-sticker-button"
-                                    data-src="{% url 'web_calculators:calculator' sticker_simple.slug %}?embed=internal">
-                                Простые прямоугольные наклейки
-                            </button>
+                            <div class="wc-sticker-group">
+                                <div class="wc-sticker-group__row">
+                                    <button type="button"
+                                            class="wc-sticker-button"
+                                            data-src="{% url 'web_calculators:calculator' sticker_simple.slug %}?embed=internal">
+                                        Простые прямоугольные наклейки
+                                    </button>
+                                </div>
+                                <div class="wc-sticker-group__note">Прямоугольные наклейки с обычной резкой. Минимальный размер 60х40 мм.</div>
+                            </div>
                         {% endif %}
 
                         {% if sticker_plotter_groups %}
                             <div class="wc-sticker-group">
-                                <h2 class="wc-sticker-group__title">Плоттерная резка</h2>
-                                <div class="wc-sticker-group__buttons">
-                                    {% for group in sticker_plotter_groups %}
-                                        <button type="button"
-                                                class="wc-sticker-button"
-                                                data-src="{% url 'web_calculators:calculator' group.calculator.slug %}?embed=internal">
-                                            {{ group.title }}
-                                        </button>
-                                    {% endfor %}
+                                <div class="wc-sticker-group__row">
+                                    <h2 class="wc-sticker-group__title">Плоттерная резка</h2>
+                                    <div class="wc-sticker-group__buttons">
+                                        {% for group in sticker_plotter_groups %}
+                                            <button type="button"
+                                                    class="wc-sticker-button"
+                                                    data-src="{% url 'web_calculators:calculator' group.calculator.slug %}?embed=internal">
+                                                {{ group.title }}
+                                            </button>
+                                        {% endfor %}
+                                    </div>
                                 </div>
+                                <div class="wc-sticker-group__note">При плоттерной резке точность выше, чем при обычной резке, и минимальный размер 5х5 мм.</div>
                             </div>
                         {% endif %}
                     </div>
