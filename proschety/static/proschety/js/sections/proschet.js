@@ -1043,33 +1043,83 @@ JavaScript секции «Просчёт» новой страницы /proschet
         container.appendChild(menu);
 
         // ===== 1. ПОСТРОЕНИЕ ДЕРЕВА КАТЕГОРИЙ =====
-        // Данные приходят плоским списком, отсортированным по дереву.
-        // Восстанавливаем иерархию, используя category_level.
+        // API отдаёт бумаги и категории; категории включают промежуточные
+        // уровни без своих материалов (например, «Меловка»). Строим дерево
+        // по реальным parent_id, а не по догадке об уровне.
         const root = { level: -1, children: [], papers: [] };
-        const stack = [root];
-        let currentCatId = null;
-        let currentNode = null;
+        const paperCategories = window.PROSHETY_PAPER_CATEGORIES || [];
 
-        (window.PROSHETY_PAPERS || []).forEach(p => {
-            if (p.category_id !== currentCatId) {
-                // Поднимаемся по стеку, пока не найдем правильного родителя
-                while (stack.length > 0 && stack[stack.length - 1].level >= (p.category_level || 0)) {
-                    stack.pop();
-                }
-                const newNode = {
-                    id: p.category_id,
-                    name: p.category_name || 'Без категории',
-                    level: p.category_level || 0,
+        if (paperCategories.length) {
+            const categoryNodes = {};
+
+            paperCategories.forEach(function (category) {
+                categoryNodes[category.id] = {
+                    id: category.id,
+                    name: category.name,
+                    level: category.level || 0,
                     children: [],
                     papers: []
                 };
-                stack[stack.length - 1].children.push(newNode);
-                stack.push(newNode);
-                currentNode = newNode;
-                currentCatId = p.category_id;
-            }
-            currentNode.papers.push(p);
-        });
+            });
+
+            paperCategories.forEach(function (category) {
+                const node = categoryNodes[category.id];
+                const parent = (category.parent_id !== null && category.parent_id !== undefined)
+                    ? categoryNodes[category.parent_id]
+                    : null;
+
+                if (parent) {
+                    parent.children.push(node);
+                } else {
+                    root.children.push(node);
+                }
+            });
+
+            let uncategorized = null;
+            (window.PROSHETY_PAPERS || []).forEach(function (p) {
+                let node = categoryNodes[p.category_id];
+                if (!node) {
+                    if (!uncategorized) {
+                        uncategorized = {
+                            id: null,
+                            name: 'Без категории',
+                            level: 0,
+                            children: [],
+                            papers: []
+                        };
+                        root.children.push(uncategorized);
+                    }
+                    node = uncategorized;
+                }
+                node.papers.push(p);
+            });
+        } else {
+            // Запасной вариант для старого ответа API без списка категорий:
+            // восстанавливаем дерево по category_level.
+            const stack = [root];
+            let currentCatId = null;
+            let currentNode = null;
+
+            (window.PROSHETY_PAPERS || []).forEach(p => {
+                if (p.category_id !== currentCatId) {
+                    while (stack.length > 0 && stack[stack.length - 1].level >= (p.category_level || 0)) {
+                        stack.pop();
+                    }
+                    const newNode = {
+                        id: p.category_id,
+                        name: p.category_name || 'Без категории',
+                        level: p.category_level || 0,
+                        children: [],
+                        papers: []
+                    };
+                    stack[stack.length - 1].children.push(newNode);
+                    stack.push(newNode);
+                    currentNode = newNode;
+                    currentCatId = p.category_id;
+                }
+                currentNode.papers.push(p);
+            });
+        }
 
         // Вспомогательная функция: есть ли выбранная бумага в этом узле (или его потомках)
         function containsSelected(node, selId) {
@@ -1179,6 +1229,34 @@ JavaScript секции «Просчёт» новой страницы /proschet
         // Запускаем отрисовку с корневых категорий
         root.children.forEach(child => renderNode(child, menu));
 
+        // Ограничиваем ширину раскрытого меню правой границей белого
+        // контейнера. На узком экране иначе меню вылезает за container.
+        function fitMenuToWindow() {
+            if (!menu.classList.contains('is-open')) return;
+
+            const mainContainer = document.querySelector('.container');
+            if (!mainContainer) return;
+
+            const menuLeft = menu.getBoundingClientRect().left;
+            let rightBoundary = mainContainer.getBoundingClientRect().right;
+
+            // Если правая панель наложения перекрывает контейнер,
+            // не заходим и на неё.
+            const appNav = document.querySelector('.app-nav-container');
+            if (appNav) {
+                const navLeft = appNav.getBoundingClientRect().left;
+                if (navLeft < rightBoundary) {
+                    rightBoundary = navLeft - 8;
+                }
+            }
+
+            const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+            const cssLimit = Math.min(40 * rootFontSize, window.innerWidth - 2 * rootFontSize);
+            const available = Math.max(0, rightBoundary - menuLeft);
+
+            menu.style.maxWidth = Math.min(available, cssLimit) + 'px';
+        }
+
         // ===== 3. ОБРАБОТЧИКИ СОБЫТИЙ ДРОПДАУНА =====
         
         // Открытие/закрытие по клику на триггер
@@ -1186,6 +1264,7 @@ JavaScript секции «Просчёт» новой страницы /proschet
             e.stopPropagation();
             if (container.classList.contains('is-locked')) return;
             menu.classList.toggle('is-open');
+            fitMenuToWindow();
         });
 
         // Разблокировка по двойному клику (как было с select)
@@ -1194,7 +1273,12 @@ JavaScript секции «Просчёт» новой страницы /proschet
             e.stopPropagation();
             container.classList.remove('is-locked');
             menu.classList.add('is-open');
+            fitMenuToWindow();
         });
+
+        // При изменении ширины окна пересчитываем ограничение,
+        // если меню в этот момент раскрыто.
+        window.addEventListener('resize', fitMenuToWindow);
 
         // Закрытие при клике мимо
         document.addEventListener('click', (e) => {
@@ -1224,6 +1308,7 @@ JavaScript секции «Просчёт» новой страницы /proschet
 
             // Сохраняем список в глобальную переменную.
             window.PROSHETY_PAPERS = data.papers;
+            window.PROSHETY_PAPER_CATEGORIES = Array.isArray(data.categories) ? data.categories : [];
 
             // Инициализируем кастомный дропдаун в форме добавления
             if (paperSelect) {

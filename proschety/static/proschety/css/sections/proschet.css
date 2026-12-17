@@ -1574,7 +1574,10 @@ proschety/static/proschety/css/sections/proschet.css
     position: absolute;
     top: 100%;
     left: 0;
-    right: 0;
+    right: auto;
+    width: max-content;
+    min-width: 100%;
+    max-width: min(40rem, calc(100vw - 2rem));
     background: #ffffff;
     border: 1px solid #0B8661;
     border-radius: 7px;
@@ -1632,6 +1635,7 @@ proschety/static/proschety/css/sections/proschet.css
     font-size: 0.75rem;
     color: #333;
     cursor: pointer;
+    white-space: normal;
     transition: background 0.1s ease;
 }
 

@@ -699,16 +699,27 @@ def get_printers(request):
         })
 
 
+@never_cache
 @login_required
 def get_papers(request):
     """
-    Возвращает список материалов (только бумага, type='paper').
-    Включает информацию о категории (MPTT level) для построения дерева.
+    Возвращает список материалов (только бумага, type='paper')
+    и дерево категорий для корректного построения меню.
+
+    Категории отдаём все нужные для дерева: и непосредственные категории
+    бумаг, и их родителей (например, «Меловка» для «Глянцевой»/«Матовой»),
+    даже если в родителе нет своих материалов.
     """
     try:
-        from sklad.models import Material
+        from sklad.models import Category, Material
     except ImportError:
-        return JsonResponse({'success': True, 'papers': [], 'count': 0, 'message': 'Приложение sklad не установлено'})
+        return JsonResponse({
+            'success': True,
+            'papers': [],
+            'categories': [],
+            'count': 0,
+            'message': 'Приложение sklad не установлено',
+        })
 
     # Сортируем по дереву категорий, затем по позиции и имени внутри категории
     papers = Material.objects.filter(type='paper').select_related('category').order_by(
@@ -716,6 +727,7 @@ def get_papers(request):
     )
     
     papers_data = []
+    direct_categories = {}
     for paper in papers:
         price = paper.get_price() if hasattr(paper, 'get_price') else Decimal('0.00')
         paper_data = {
@@ -730,8 +742,40 @@ def get_papers(request):
         if hasattr(paper, 'quantity'):
             paper_data['stock_quantity'] = paper.quantity
         papers_data.append(paper_data)
+        if paper.category:
+            direct_categories[paper.category_id] = paper.category
 
-    return JsonResponse({'success': True, 'papers': papers_data, 'count': len(papers_data)})
+    # Категории для дерева: непосредственные категории бумаг и все их предки.
+    ancestor_ids = set()
+    for category in direct_categories.values():
+        ancestor_ids.update(
+            category.get_ancestors(include_self=True).values_list('id', flat=True)
+        )
+
+    categories = (
+        Category.objects
+        .filter(id__in=ancestor_ids)
+        .order_by('tree_id', 'lft')
+    )
+    categories_data = [
+        {
+            'id': category.id,
+            'name': category.name,
+            'parent_id': category.parent_id,
+            'level': category.level,
+            'tree_id': category.tree_id,
+            'lft': category.lft,
+            'rght': category.rght,
+        }
+        for category in categories
+    ]
+
+    return JsonResponse({
+        'success': True,
+        'papers': papers_data,
+        'categories': categories_data,
+        'count': len(papers_data),
+    })
 
 
 @login_required

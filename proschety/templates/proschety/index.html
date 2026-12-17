@@ -16,7 +16,7 @@ proschety/templates/proschety/index.html
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'proschety/css/sections/list_proschet.css' %}">
-<link rel="stylesheet" href="{% static 'proschety/css/sections/proschet.css' %}">
+<link rel="stylesheet" href="{% static 'proschety/css/sections/proschet.css' %}?v=3">
 <link rel="stylesheet" href="{% static 'proschety/css/sections/proschet_summary.css' %}">
 {% endblock %}
 
@@ -82,7 +82,7 @@ proschety/templates/proschety/index.html
 
 {% block extra_js %}
 <script src="{% static 'proschety/js/sections/list_proschet.js' %}"></script>
-<script src="{% static 'proschety/js/sections/proschet.js' %}"></script>
+<script src="{% static 'proschety/js/sections/proschet.js' %}?v=3"></script>
 <script src="{% static 'proschety/js/sections/proschet_summary.js' %}"></script>
 <!-- Существующий модуль калькулятора: логика кнопок
      «Создать новый заказ» и «Добавить в имеющийся».
