@@ -1040,6 +1040,21 @@ var WC = {
     },
 
     /**
+     * Закрывает все раскрытые кастомные списки калькулятора.
+     * Используется при уходе фокуса из iframe — например, когда
+     * пользователь кликнул по родительской странице вне калькулятора.
+     */
+    _closeAllPaperMenus: function () {
+        document.querySelectorAll('.wc-paper-select.is-open').forEach(function (el) {
+            el.classList.remove('is-open');
+            var menu = el.querySelector('.wc-paper-menu');
+            if (menu) menu.classList.remove('is-open');
+            var trigger = el.querySelector('.wc-paper-trigger');
+            if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        });
+    },
+
+    /**
      * Блок ламинации: галочка «С ламинацией» + выбор стороны и плёнки.
      */
     buildLaminationBlock: function (comp) {
@@ -3208,6 +3223,13 @@ var WC = {
         //    до min-height: 100vh (иначе iframe растёт бесконечно).
         document.body.classList.add('wc-embedded');
         document.documentElement.classList.add('wc-embedded');
+
+        // При клике за пределами iframe (по фону, другим карточкам или
+        // боковой панели родительской страницы) фокус уходит из калькулятора.
+        // Закрываем все раскрытые выпадающие списки.
+        window.addEventListener('blur', function () {
+            self._closeAllPaperMenus();
+        });
 
         // 2. Скрыть нашу шапку — логотип и заголовок.
         var header = document.querySelector('.wc-header');
