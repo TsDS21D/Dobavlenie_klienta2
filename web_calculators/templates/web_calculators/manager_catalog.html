@@ -4,7 +4,7 @@
 {% block title %}Калькуляторы{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'web_calculators/css/manager_catalog.css' %}?v=8">
 {% endblock %}
 
 {% block content %}
@@ -45,7 +45,7 @@
             <div class="wc-catalog-empty">Нет доступных калькуляторов.</div>
         {% endfor %}
 
-        {% if sticker_simple or sticker_plotter_groups %}
+        {% if sticker_simple or sticker_plotter_groups or sticker_pack %}
             <section class="wc-catalog-item">
                 <button type="button"
                         class="wc-catalog-item__toggle"
@@ -70,10 +70,10 @@
                                     <button type="button"
                                             class="wc-sticker-button"
                                             data-src="{% url 'web_calculators:calculator' sticker_simple.slug %}?embed=internal">
-                                        Простые прямоугольные наклейки
+                                        Прямоугольные наклейки
                                     </button>
                                 </div>
-                                <div class="wc-sticker-group__note">Прямоугольные наклейки с обычной резкой. Минимальный размер 60х40 мм.</div>
+                                <div class="wc-sticker-group__note">Простые прямоугольные наклейки с обычной резкой. Минимальный размер 60х40 мм.</div>
                             </div>
                         {% endif %}
 
@@ -92,6 +92,19 @@
                                     </div>
                                 </div>
                                 <div class="wc-sticker-group__note">При плоттерной резке точность выше, чем при обычной резке, и минимальный размер 5х5 мм.</div>
+                            </div>
+                        {% endif %}
+
+                        {% if sticker_pack %}
+                            <div class="wc-sticker-group">
+                                <div class="wc-sticker-group__row">
+                                    <button type="button"
+                                            class="wc-sticker-button"
+                                            data-src="{% url 'web_calculators:calculator' sticker_pack.slug %}?embed=internal">
+                                        Стикерпак
+                                    </button>
+                                </div>
+                                <div class="wc-sticker-group__note">Набор стикеров на листе произвольного формата.</div>
                             </div>
                         {% endif %}
                     </div>

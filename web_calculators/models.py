@@ -92,11 +92,13 @@ class WebCalculator(models.Model):
     PREVIEW_STYLE_STANDARD = 'standard'
     PREVIEW_STYLE_STACK = 'stack'
     PREVIEW_STYLE_STACK_FIELD = 'stack_field'
+    PREVIEW_STYLE_STICKER_PACK = 'sticker_pack'
     PREVIEW_STYLE_SHEET = 'sheet'
     PREVIEW_STYLE_CHOICES = [
         (PREVIEW_STYLE_STANDARD, 'Стандартный — только размер изделия'),
         (PREVIEW_STYLE_STACK, 'Стопка — наклейки отдаются отдельно'),
         (PREVIEW_STYLE_STACK_FIELD, 'Стопка с полем — наклейка с отступом от края'),
+        (PREVIEW_STYLE_STICKER_PACK, 'Стикерпак — пример набора стикеров'),
         (PREVIEW_STYLE_SHEET, 'На листе с насечкой'),
     ]
 

@@ -141,7 +141,8 @@ var WC = {
      */
     isStickerCalculator: function () {
         var style = this.config.previewStyle;
-        return style === 'stack' || style === 'stack_field' || style === 'sheet';
+        return style === 'stack' || style === 'stack_field' ||
+            style === 'sticker_pack' || style === 'sheet';
     },
 
     /**

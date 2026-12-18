@@ -46,8 +46,9 @@ from .services import (
 MANAGER_CALCULATOR_SLUGS = ('vizitki', 'listovki')
 
 # Карточка «Наклейки» на внутренней странице:
-# простая кнопка и три группы плоттерной резки.
+# простая кнопка, три группы плоттерной резки и стикерпак.
 MANAGER_STICKER_SIMPLE_SLUG = 'pryamougolnye-naklejki'
+MANAGER_STICKER_PACK_SLUG = 'stikerpaki'
 MANAGER_STICKER_PLOTTER_GROUPS = (
     ('На листе с насечкой', 'plotter-na-liste'),
     ('Каждая наклейка отдельно', 'plotter-kazhdaya-otdelno'),
@@ -124,12 +125,19 @@ def manager_catalog(request):
         .order_by('order', 'name')
     )
 
-    # Карточка «Наклейки»: простая кнопка и три группы плоттерной резки.
+    # Карточка «Наклейки»: простая кнопка, три группы плоттерной резки
+    # и отдельный стикерпак.
     # Кнопка группы открывает первый по порядку калькулятор её линейки;
     # остальные формы переключаются кнопками линейки внутри iframe.
     sticker_simple = (
         WebCalculator.objects
         .filter(slug=MANAGER_STICKER_SIMPLE_SLUG, is_active=True)
+        .first()
+    )
+
+    sticker_pack = (
+        WebCalculator.objects
+        .filter(slug=MANAGER_STICKER_PACK_SLUG, is_active=True)
         .first()
     )
 
@@ -156,6 +164,7 @@ def manager_catalog(request):
     return render(request, 'web_calculators/manager_catalog.html', {
         'calculators': calculators,
         'sticker_simple': sticker_simple,
+        'sticker_pack': sticker_pack,
         'sticker_plotter_groups': sticker_plotter_groups,
         # Подсветка пункта «Калькуляторы» в общей правой панели.
         'active_app': 'web_calculators',

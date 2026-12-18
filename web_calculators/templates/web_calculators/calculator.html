@@ -11,7 +11,7 @@
 
     <!-- Стили страницы-калькулятора. -->
     <!-- Версия в URL — чтобы браузер не держал старый CSS. -->
-    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=6">
+    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=7">
 
     <!-- CSRF-токен для AJAX-запросов (создание просчёта). -->
     <meta name="csrf-token" content="{{ csrf_token }}">
@@ -21,7 +21,7 @@
     <!-- ==================== ОСНОВНОЙ КОНТЕЙНЕР ==================== -->
     <!-- wc-page--stack — компактное превью и схема выдачи (наклейки),
          wc-page--sheet — компактное превью и раскладка на листе с насечкой. -->
-    <div class="wc-page{% if calculator.preview_style == 'stack' or calculator.preview_style == 'stack_field' %} wc-page--stack{% elif calculator.preview_style == 'sheet' %} wc-page--sheet{% endif %}">
+    <div class="wc-page{% if calculator.preview_style == 'stack' or calculator.preview_style == 'stack_field' or calculator.preview_style == 'sticker_pack' %} wc-page--stack{% elif calculator.preview_style == 'sheet' %} wc-page--sheet{% endif %}">
 
         <!-- Шапка: логотип и название калькулятора. -->
         <header class="wc-header">
@@ -105,17 +105,55 @@
                     {% if calculator.preview_style == 'sheet' %}
                     <!-- Раскладка на листе с насечкой: рисует JS по текущему размеру. -->
                     <div class="wc-sheet">
-                        <div class="wc-preview-note">Способ резки</div>
+                        <div class="wc-preview-note">Как получаете наклейки</div>
                         <svg id="wc-sheet-preview" xmlns="http://www.w3.org/2000/svg"
                              aria-hidden="true" focusable="false"></svg>
                         <div class="wc-delivery-note">на листе 320х450 мм с насечкой по контуру</div>
                     </div>
                     {% endif %}
 
+                    {% if calculator.preview_style == 'sticker_pack' %}
+                    <!-- Превью стикерпака: белый лист с примером набора. -->
+                    <div class="wc-delivery wc-sticker-pack-delivery">
+                        <div class="wc-preview-note">Как получаете наклейки</div>
+                        <div class="wc-sticker-pack-sheet">
+                            <svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg"
+                                 aria-hidden="true" focusable="false">
+                                <defs>
+                                    <circle id="wc-sticker-pack-circle" cx="68" cy="68" r="30"/>
+                                    <path id="wc-sticker-pack-heart"
+                                          d="M 172 98 C 164 90 134 72 134 52 C 134 36 154 30 172 48 C 190 30 210 36 210 52 C 210 72 180 90 172 98 Z"/>
+                                    <path id="wc-sticker-pack-triangle"
+                                          d="M 68 138 L 34 196 L 102 196 Z"/>
+                                    <rect id="wc-sticker-pack-rect"
+                                          x="136" y="148" width="70" height="46"/>
+                                </defs>
+
+                                <use href="#wc-sticker-pack-circle" fill="#ffffff" stroke="#bfc6c1" stroke-width="16.4"/>
+                                <use href="#wc-sticker-pack-circle" fill="#ffffff" stroke="#ffffff" stroke-width="14"/>
+                                <use href="#wc-sticker-pack-circle" fill="#c9e8d8" stroke="#4f9d7a" stroke-width="1.4"/>
+
+                                <use href="#wc-sticker-pack-heart" fill="#ffffff" stroke="#bfc6c1" stroke-width="16.4" stroke-linejoin="round"/>
+                                <use href="#wc-sticker-pack-heart" fill="#ffffff" stroke="#ffffff" stroke-width="14" stroke-linejoin="round"/>
+                                <use href="#wc-sticker-pack-heart" fill="#c9e8d8" stroke="#4f9d7a" stroke-width="1.4" stroke-linejoin="round"/>
+
+                                <use href="#wc-sticker-pack-triangle" fill="#ffffff" stroke="#bfc6c1" stroke-width="16.4" stroke-linejoin="round"/>
+                                <use href="#wc-sticker-pack-triangle" fill="#ffffff" stroke="#ffffff" stroke-width="14" stroke-linejoin="round"/>
+                                <use href="#wc-sticker-pack-triangle" fill="#c9e8d8" stroke="#4f9d7a" stroke-width="1.4" stroke-linejoin="round"/>
+
+                                <use href="#wc-sticker-pack-rect" fill="#ffffff" stroke="#bfc6c1" stroke-width="16.4" stroke-linejoin="round"/>
+                                <use href="#wc-sticker-pack-rect" fill="#ffffff" stroke="#ffffff" stroke-width="14" stroke-linejoin="round"/>
+                                <use href="#wc-sticker-pack-rect" fill="#c9e8d8" stroke="#4f9d7a" stroke-width="1.4" stroke-linejoin="miter"/>
+                            </svg>
+                        </div>
+                        <div class="wc-delivery-note">набор наклеек на выбранном формате</div>
+                    </div>
+                    {% endif %}
+
                     {% if calculator.preview_style == 'stack' or calculator.preview_style == 'stack_field' %}
                     <!-- Схема выдачи: наклейки отдаются отдельно, каждая на своём листе. -->
                     <div class="wc-delivery">
-                        <div class="wc-preview-note">Способ резки</div>
+                        <div class="wc-preview-note">Как получаете наклейки</div>
                         <svg viewBox="0 0 240 170" xmlns="http://www.w3.org/2000/svg"
                              id="wc-stack-preview" data-shape="{{ calculator.item_shape }}"
                              data-style="{{ calculator.preview_style }}"
@@ -217,7 +255,7 @@
     <!-- Кнопки «Создать новый заказ» и «Добавить в имеющийся» —
         тот же модуль, что на /proschety/ и /calculator/. -->
     <script src="{% static 'calculator/js/sections/price_orders.js' %}"></script>
-    <script src="{% static 'web_calculators/js/calculator.js' %}?v=5"></script>
+    <script src="{% static 'web_calculators/js/calculator.js' %}?v=6"></script>
 
 </body>
 </html>

@@ -1532,6 +1532,21 @@ html.wc-internal .wc-result-error {
     margin: 0 auto;
 }
 
+/* Превью стикерпака: белый лист внутри светло-зелёного блока. */
+.wc-sticker-pack-sheet {
+    width: 100%;
+    max-width: 14.5rem;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #cfd5d1;
+    border-radius: 2px;
+    box-shadow: 0 6px 16px rgba(30, 50, 40, 0.05);
+}
+
+.wc-sticker-pack-sheet svg {
+    max-width: 100%;
+}
+
 /* Пока JS не перерисовал стопку под форму изделия, схему не показываем:
    иначе на мгновение мелькает прямоугольная стопка. */
 .wc-stack--pending {
