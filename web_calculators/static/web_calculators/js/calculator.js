@@ -2053,9 +2053,14 @@ var WC = {
         html += '<div class="wc-result-details">';
         html += '<div class="row"><span>Тираж:</span><span>' + circulation + ' шт.</span></div>';
         html += '<div class="row"><span>Масса:</span><span>' + this.formatMass(data.total_mass_g) + '</span></div>';
-        html += '<div class="row"><span>Объём:</span><span>' + this.formatVolume(data.total_volume_cm3) + '</span></div>';
+        if (!this.isEmbedded) {
+            html += '<div class="row"><span>Объём:</span><span>' + this.formatVolume(data.total_volume_cm3) + '</span></div>';
+        }
         html += '</div>';
 
+        // Технические строки: только для сотрудников ИС.
+        // В клиентском iframe на сайте не показываем.
+        if (!this.isEmbedded) {
         // Отладочные строки: серверные работы (always и lamination).
         if (data.components && data.components.length) {
             var alwaysOn = [];
@@ -2134,6 +2139,8 @@ var WC = {
                 html += '<div class="row"><span>' + label + ':</span><span>' + val + '</span></div>';
             });
             html += '</div>';
+        }
+
         }
 
         box.innerHTML = html;
