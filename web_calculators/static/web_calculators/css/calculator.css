@@ -1730,6 +1730,13 @@ html.wc-internal .wc-result-error {
 }
 
 @media (max-width: 700px) {
+    .wc-material-preview {
+        width: 76px;
+        height: 54px;
+    }
+}
+
+@media (max-width: 500px) {
     .wc-lamination-layout {
         flex-wrap: wrap;
     }
@@ -1738,13 +1745,12 @@ html.wc-internal .wc-result-error {
         flex-basis: 100%;
     }
 
+    /* На узком экране превью уходит над строкой «С ламинацией». */
     .wc-material-previews {
-        margin-top: 0.2rem;
-    }
-
-    .wc-material-preview {
-        width: 76px;
-        height: 54px;
+        order: -1;
+        flex: 0 0 100%;
+        margin-top: 0;
+        margin-bottom: 0.1rem;
     }
 }
 
