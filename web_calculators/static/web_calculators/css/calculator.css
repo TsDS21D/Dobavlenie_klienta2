@@ -1342,17 +1342,17 @@ html.wc-internal .wc-sidebar {
 }
 
 html.wc-internal .wc-preview {
-    padding: 0.6rem;
+    padding: 0.25rem;
 }
 
 html.wc-internal .wc-preview svg {
     max-width: 13rem;
 }
 
-/* Для «стопки» и «листа» превью и так компактное — не увеличиваем его. */
+/* Для «стопки» и «листа» превью компактное, но увеличиваем его для читаемости. */
 html.wc-internal .wc-page--stack .wc-preview svg,
 html.wc-internal .wc-page--sheet .wc-preview svg {
-    max-width: 6.5rem;
+    max-width: 12rem;
 }
 
 html.wc-internal .wc-preview-note {
@@ -1447,12 +1447,12 @@ html.wc-internal .wc-result-error {
 /* Компактное превью размера. */
 .wc-page--stack .wc-preview,
 .wc-page--sheet .wc-preview {
-    padding: 0.6rem;
+    padding: 0.25rem;
 }
 
 .wc-page--stack .wc-preview svg,
 .wc-page--sheet .wc-preview svg {
-    max-width: 7.5rem;
+    max-width: 12rem;
 }
 
 /* Блок раскладки на листе (тип «На листе с насечкой»). */
@@ -1530,6 +1530,15 @@ html.wc-internal .wc-result-error {
     max-width: 14.5rem;
     height: auto;
     margin: 0 auto;
+}
+
+/* «Каждая отдельно с полем»: схема выдачи крупнее. */
+.wc-delivery--stack-field {
+    padding: 0.5rem;
+}
+
+.wc-delivery--stack-field #wc-stack-preview {
+    max-width: 18rem;
 }
 
 /* Превью стикерпака: белый лист внутри светло-зелёного блока. */

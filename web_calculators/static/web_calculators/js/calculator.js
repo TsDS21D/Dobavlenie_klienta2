@@ -2447,8 +2447,8 @@ var WC = {
             html += '<line stroke="' + dimColor + '" stroke-width="1" />';
             html += '<line stroke="' + dimColor + '" stroke-width="1" />';
             html += '<line stroke="' + dimColor + '" stroke-width="1" />';
-            html += '<text text-anchor="middle" font-size="11" fill="' + dimColor + '"></text>';
-            html += '<text text-anchor="middle" font-size="11" fill="' + dimColor + '"></text>';
+            html += '<text text-anchor="middle" font-size="13" fill="' + dimColor + '"></text>';
+            html += '<text text-anchor="middle" font-size="13" fill="' + dimColor + '"></text>';
             svg.innerHTML = html;
         }
 
@@ -2550,7 +2550,7 @@ var WC = {
                        '" x2="' + (cx + r).toFixed(2) + '" y2="' + cy.toFixed(2) +
                        '" stroke="' + dimColor + '" stroke-width="1"/>');
             parts.push('<text x="' + cx.toFixed(2) + '" y="' + (cy - 6).toFixed(2) +
-                       '" text-anchor="middle" font-size="11" fill="' + dimColor + '">Ø ' +
+                       '" text-anchor="middle" font-size="13" fill="' + dimColor + '">Ø ' +
                        Math.round(w) + ' мм</text>');
         } else {
             // Произвольная форма: скруглённые углы и мягкая волна.
@@ -2572,7 +2572,7 @@ var WC = {
                        '" x2="' + (x + rw).toFixed(2) + '" y2="' + (dimY + tick).toFixed(2) +
                        '" stroke="' + dimColor + '" stroke-width="1"/>');
             parts.push('<text x="' + (x + rw / 2).toFixed(2) + '" y="' + (dimY - 6).toFixed(2) +
-                       '" text-anchor="middle" font-size="11" fill="' + dimColor + '">' +
+                       '" text-anchor="middle" font-size="13" fill="' + dimColor + '">' +
                        Math.round(w) + ' мм</text>');
 
             parts.push('<line x1="' + dimX.toFixed(2) + '" y1="' + y.toFixed(2) +
@@ -2585,7 +2585,7 @@ var WC = {
                        '" x2="' + (dimX + tick).toFixed(2) + '" y2="' + (y + rh).toFixed(2) +
                        '" stroke="' + dimColor + '" stroke-width="1"/>');
             parts.push('<text x="' + (dimX + 10).toFixed(2) + '" y="' + (y + rh / 2).toFixed(2) +
-                       '" text-anchor="middle" font-size="11" fill="' + dimColor + '" ' +
+                       '" text-anchor="middle" font-size="13" fill="' + dimColor + '" ' +
                        'transform="rotate(90, ' + (dimX + 10).toFixed(2) + ', ' + (y + rh / 2).toFixed(2) + ')">' +
                        Math.round(h) + ' мм</text>');
         }
@@ -2765,8 +2765,8 @@ var WC = {
             // Круглые листы с полем и маленьким отогнутым краешком.
             var ccx = 105;
             var ccy = 75;
-            var rOut = 67;
-            var rIn = 53;
+            var rOut = 75;
+            var rIn = 61;
 
             outerPath = this._circlePath(ccx, ccy, rOut);
             stickerPath = this._circlePath(ccx, ccy, rIn);
