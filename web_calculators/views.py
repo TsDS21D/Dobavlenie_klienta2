@@ -13,13 +13,14 @@ API-эндпоинты отдают JSON. Страница — обычный HT
 
 # ===== СТАНДАРТНЫЕ ИМПОРТЫ =====
 import json                                       # Разбор JSON тела запроса
+import os                                         # Имя файла для скачивания
 import time                                       # ВРЕМЕННАЯ ДИАГНОСТИКА: замер шагов
 import logging                                    # ВРЕМЕННАЯ ДИАГНОСТИКА: лог шагов
 import hmac                                       # Подпись пакета для сайта
 import hashlib                                    # HMAC-SHA256
 from django.conf import settings                  # BUKVA_SENDER_TOKEN
 logger = logging.getLogger(__name__)              # ВРЕМЕННАЯ ДИАГНОСТИКА
-from django.http import JsonResponse              # JSON-ответ
+from django.http import FileResponse, Http404, JsonResponse  # JSON-ответ и скачивание файла
 from django.shortcuts import render, get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -105,6 +106,35 @@ def web_calculator_view(request, slug):
         "frame-ancestors 'self' https://bukva-a.ru https://www.bukva-a.ru"
     )
     return response
+
+
+# ============================================================================
+# СКАЧИВАНИЕ ТЕХНИЧЕСКИХ ТРЕБОВАНИЙ КАЛЬКУЛЯТОРА
+# ============================================================================
+
+@require_GET
+def web_calculator_technical_requirements(request, slug):
+    """
+    Отдаёт PDF технических требований конкретного калькулятора как вложение.
+    Адрес находится под /web-calc/, поэтому доступен сайту через прокси.
+    """
+    calculator = get_object_or_404(WebCalculator, slug=slug, is_active=True)
+    file_field = calculator.technical_requirements_file
+    if not file_field:
+        raise Http404('Файл технических требований не загружен')
+
+    try:
+        file_handle = file_field.open('rb')
+    except (FileNotFoundError, OSError):
+        raise Http404('Файл технических требований не найден на диске')
+
+    filename = os.path.basename(file_field.name)
+    return FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=filename,
+        content_type='application/pdf',
+    )
 
 
 # ============================================================================

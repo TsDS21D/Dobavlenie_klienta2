@@ -1727,7 +1727,7 @@ var WC = {
         }
 
         var tech = this.options && this.options.technical_requirements;
-        if (!tech || !tech.url) {
+        if (!tech || !(tech.download_url || tech.url)) {
             row.style.display = 'none';
             return;
         }
@@ -1735,11 +1735,12 @@ var WC = {
         var link = document.getElementById('wc-technical-requirements-link');
         var name = document.getElementById('wc-technical-requirements-name');
         if (link) {
-            link.href = tech.url;
+            link.href = tech.download_url || tech.url;
             link.title = tech.name || '';
+            if (tech.name) link.setAttribute('download', tech.name);
         }
         if (name) {
-            name.textContent = tech.name || 'Скачать файл';
+            name.textContent = tech.label || tech.name || 'Скачать файл';
         }
         row.style.display = 'flex';
     },

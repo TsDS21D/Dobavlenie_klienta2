@@ -12,6 +12,11 @@ urlpatterns = [
     # Внутренняя страница ИС со списком калькуляторов (только для сотрудников).
     path('manager/calculators/', views.manager_catalog, name='manager_catalog'),
 
+    # Скачивание PDF технических требований конкретного калькулятора.
+    path('technical-requirements/<slug:slug>/',
+         views.web_calculator_technical_requirements,
+         name='technical_requirements'),
+
     # Публичная HTML-страница калькулятора.
     path('<slug:slug>/', views.web_calculator_view, name='calculator'),
 

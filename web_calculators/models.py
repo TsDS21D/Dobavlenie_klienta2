@@ -197,6 +197,15 @@ class WebCalculator(models.Model):
         help_text='PDF-файл, который будет показан на сайте под полем тиража',
     )
 
+    # Текст ссылки рядом с PDF-значком. Пусто — показываем имя файла.
+    technical_requirements_label = models.CharField(
+        verbose_name='Текст ссылки',
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Текст, который будет показан рядом с PDF-значком; пусто — имя файла',
+    )
+
 
 
     # Включён ли калькулятор. Выключенные не отдаются в API.

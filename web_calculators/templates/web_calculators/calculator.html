@@ -11,7 +11,7 @@
 
     <!-- Стили страницы-калькулятора. -->
     <!-- Версия в URL — чтобы браузер не держал старый CSS. -->
-    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=16">
+    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=17">
 
     <!-- CSRF-токен для AJAX-запросов (создание просчёта). -->
     <meta name="csrf-token" content="{{ csrf_token }}">
@@ -64,8 +64,8 @@
                 <!-- Технические требования: показываются на сайте под карточкой тиража. -->
                 <div id="wc-technical-requirements" class="wc-technical-requirements" style="display: none;">
                     <span class="wc-technical-requirements__title">Технические требования</span>
-                    <a id="wc-technical-requirements-link" class="wc-technical-requirements__link" href="#" target="_blank" rel="noopener">
-                        <svg class="wc-technical-requirements__pdf" viewBox="0 0 22 27" aria-hidden="true">
+                    <a id="wc-technical-requirements-link" class="wc-technical-requirements__link" href="#" download>
+                        <svg class="wc-technical-requirements__pdf" viewBox="0 0 22 27" preserveAspectRatio="none" aria-hidden="true">
                             <path d="M4.5 1.3h9.2l4.8 4.8v19.6H4.5z" fill="#ffffff" stroke="#d93025" stroke-width="1.5" stroke-linejoin="round"/>
                             <path d="M13.7 1.3v4.8h4.8" fill="none" stroke="#d93025" stroke-width="1.5" stroke-linejoin="round"/>
                             <text x="11" y="19.2" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.7" font-weight="700" fill="#d93025">PDF</text>
@@ -271,7 +271,7 @@
     {% if is_staff %}
     <script src="{% static 'calculator/js/sections/price_orders.js' %}"></script>
     {% endif %}
-    <script src="{% static 'web_calculators/js/calculator.js' %}?v=20"></script>
+    <script src="{% static 'web_calculators/js/calculator.js' %}?v=21"></script>
 
 </body>
 </html>

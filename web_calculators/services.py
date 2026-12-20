@@ -22,6 +22,7 @@ import os
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
+from django.urls import reverse
 
 # ============================================================================
 # ОБЩИЕ ДАННЫЕ МОДУЛЯ
@@ -328,9 +329,15 @@ def get_options(calculator):
     technical_file = calculator.technical_requirements_file
     technical_requirements = None
     if technical_file:
+        technical_name = os.path.basename(technical_file.name)
         technical_requirements = {
             'url': _webcalc_file_url(technical_file),
-            'name': os.path.basename(technical_file.name),
+            'download_url': reverse(
+                'web_calculators:technical_requirements',
+                args=[calculator.slug],
+            ),
+            'name': technical_name,
+            'label': calculator.technical_requirements_label or technical_name,
         }
 
     return {
