@@ -75,8 +75,6 @@ var WC = {
      * Точка входа. Загружает опции, строит форму, делает первый расчёт.
      */
     init: function () {
-        console.log('🚀 Инициализация страницы-калькулятора', this.config);
-
         // Определяем режим встраивания:
         //  • в iframe на сайте bukva-a.ru — клиентский режим (кнопка
         //    «Добавить в корзину», скрытие шапки, передача высоты);
@@ -90,8 +88,12 @@ var WC = {
         }
         this.isInternalEmbed = inIframe && !!this.config.isInternalEmbed;
         this.isEmbedded = inIframe && !this.isInternalEmbed;
-        console.log('🖼️ Режим встраивания (iframe):', this.isEmbedded,
-                    'внутренний:', this.isInternalEmbed);
+
+        if (!this.isEmbedded) {
+            console.log('🚀 Инициализация страницы-калькулятора', this.config);
+            console.log('🖼️ Режим встраивания (iframe):', this.isEmbedded,
+                        'внутренний:', this.isInternalEmbed);
+        }
 
         // Мостик для price_orders.js: модуль кнопок «Создать новый заказ»
         // и «Добавить в имеющийся» берёт id просчёта отсюда.
