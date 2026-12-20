@@ -1754,3 +1754,14 @@ html.wc-internal .wc-result-error {
     }
 }
 
+/* Клиентский iframe на сайте: нейтральные блоки превью и без подсказки тиража. */
+html.wc-embedded:not(.wc-internal) .wc-preview,
+html.wc-embedded:not(.wc-internal) .wc-sheet,
+html.wc-embedded:not(.wc-internal) .wc-delivery {
+    background: #f9f9f9;
+}
+
+html.wc-embedded:not(.wc-internal) #wc-circulation-hint {
+    display: none;
+}
+
