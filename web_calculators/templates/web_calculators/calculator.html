@@ -11,7 +11,7 @@
 
     <!-- Стили страницы-калькулятора. -->
     <!-- Версия в URL — чтобы браузер не держал старый CSS. -->
-    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=11">
+    <link rel="stylesheet" href="{% static 'web_calculators/css/calculator.css' %}?v=12">
 
     <!-- CSRF-токен для AJAX-запросов (создание просчёта). -->
     <meta name="csrf-token" content="{{ csrf_token }}">
@@ -258,7 +258,7 @@
     {% if is_staff %}
     <script src="{% static 'calculator/js/sections/price_orders.js' %}"></script>
     {% endif %}
-    <script src="{% static 'web_calculators/js/calculator.js' %}?v=17"></script>
+    <script src="{% static 'web_calculators/js/calculator.js' %}?v=18"></script>
 
 </body>
 </html>

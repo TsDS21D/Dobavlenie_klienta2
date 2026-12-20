@@ -1262,6 +1262,14 @@ var WC = {
             this.syncPaperForLamination(comp);
         });
 
+        // Клик по всей строке «С ламинацией», а не только по квадратику.
+        chk.addEventListener('click', function (e) {
+            if (e.target === chkInput) return;
+            e.preventDefault();
+            chkInput.checked = !chkInput.checked;
+            chkInput.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
         field.appendChild(layout);
 
         // Приводим список бумаг в соответствие с текущим состоянием
@@ -1449,6 +1457,9 @@ var WC = {
         if (!modalImage) return;
         modalImage.src = src;
         modalImage.alt = altText || 'Материал';
+        // Принудительно фиксируем начальное состояние, чтобы переход
+        // сработал и при самом первом открытии модалки.
+        void modal.offsetWidth;
         modal.classList.add('is-open');
         modal.setAttribute('aria-hidden', 'false');
     },

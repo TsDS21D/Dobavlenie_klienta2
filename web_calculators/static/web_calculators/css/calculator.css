@@ -1586,6 +1586,10 @@ html.wc-internal .wc-result-error {
     min-width: 0;
 }
 
+.wc-lamination-main .wc-checkbox {
+    width: 100%;
+}
+
 .wc-material-previews {
     flex: 0 0 auto;
     display: flex;
@@ -1624,16 +1628,16 @@ html.wc-internal .wc-result-error {
     object-fit: cover;
 }
 
-/* Поле выбора плёнки — по ширине выбранного текста. */
+/* Поле выбора плёнки — фиксированная ширина под «Глянцевая 30 мкм». */
 .wc-lamination-film .wc-film-select {
     display: inline-flex;
-    width: auto;
+    width: 11rem;
     max-width: 100%;
 }
 
 .wc-lamination-film .wc-film-select .wc-paper-trigger {
-    display: inline-flex;
-    width: auto;
+    display: flex;
+    width: 100%;
     max-width: 100%;
 }
 
@@ -1643,12 +1647,12 @@ html.wc-internal .wc-result-error {
 
 /* Компактный селект «Количество макетов» — на всех калькуляторах. */
 .wc-quantity-row .wc-quantity-select-wrap {
-    width: 9rem;
+    width: 11rem;
     max-width: 100%;
 }
 
 .wc-quantity-row .wc-quantity-input-wrap {
-    max-width: 9rem;
+    max-width: 11rem;
 }
 
 /* Модалка полной картинки материала внутри iframe. */
@@ -1656,25 +1660,39 @@ html.wc-internal .wc-result-error {
     position: fixed;
     inset: 0;
     z-index: 2000;
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: center;
     padding: 1rem;
     background: rgba(5, 20, 14, 0.72);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 
 .wc-material-modal.is-open {
-    display: flex;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
 }
 
 .wc-material-modal__dialog {
     position: relative;
-    max-width: min(92vw, 900px);
+    max-width: min(92vw, 460px);
     max-height: 88vh;
     padding: 0.6rem;
     border-radius: 12px;
     background: #ffffff;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transform: scale(0.96);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.wc-material-modal.is-open .wc-material-modal__dialog {
+    opacity: 1;
+    transform: scale(1);
 }
 
 .wc-material-modal__image {
