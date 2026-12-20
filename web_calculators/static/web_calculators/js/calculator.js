@@ -309,7 +309,11 @@ var WC = {
         var targetShape = this.options.calculator.item_shape;
         if (targetShape === 'circle') {
             var savedDiameter = this.parseDraftNumber(saved.circle_diameter_mm);
-            if (savedDiameter === null) {
+            // Если своего диаметра у круглого ещё нет, берём ширину только
+            // из старого черновика самого круглого. Черновик от
+            // прямоугольного/произвольной формы размер не подменяет:
+            // остаётся значение, заданное в админке как размер по умолчанию.
+            if (savedDiameter === null && savedShape === 'circle') {
                 savedDiameter = this.parseDraftNumber(saved.width_mm);
             }
             if (savedDiameter !== null) {
