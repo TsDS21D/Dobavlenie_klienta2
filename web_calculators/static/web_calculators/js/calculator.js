@@ -1455,13 +1455,31 @@ var WC = {
 
         var modalImage = modal.querySelector('.wc-material-modal__image');
         if (!modalImage) return;
-        modalImage.src = src;
-        modalImage.alt = altText || 'Материал';
-        // Принудительно фиксируем начальное состояние, чтобы переход
-        // сработал и при самом первом открытии модалки.
-        void modal.offsetWidth;
-        modal.classList.add('is-open');
-        modal.setAttribute('aria-hidden', 'false');
+
+        // Сразу скрываем окно: пока новая картинка не загружена, в нём
+        // не должна мелькать предыдущая.
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+
+        var self = this;
+        var requestId = (this._materialPreviewRequestId || 0) + 1;
+        this._materialPreviewRequestId = requestId;
+
+        var preloader = new Image();
+        preloader.onload = function () {
+            if (self._materialPreviewRequestId !== requestId) return;
+            modalImage.src = src;
+            modalImage.alt = altText || 'Материал';
+            // Принудительно фиксируем начальное состояние, чтобы переход
+            // сработал и при самом первом открытии модалки.
+            void modal.offsetWidth;
+            modal.classList.add('is-open');
+            modal.setAttribute('aria-hidden', 'false');
+        };
+        preloader.onerror = function () {
+            // Если полная картинка не загрузилась, окно остаётся закрытым.
+        };
+        preloader.src = src;
     },
 
     /**
