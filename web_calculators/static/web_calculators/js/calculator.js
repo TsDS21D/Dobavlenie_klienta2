@@ -146,6 +146,15 @@ var WC = {
     },
 
     /**
+     * Приводит значение из черновика к числу; иначе null.
+     */
+    parseDraftNumber: function (value) {
+        if (value === null || value === undefined || value === '') return null;
+        var number = parseFloat(value);
+        return isFinite(number) ? number : null;
+    },
+
+    /**
      * Читает черновик параметров наклеек из sessionStorage текущей вкладки.
      */
     loadStickerDraft: function () {
@@ -170,7 +179,14 @@ var WC = {
         if (!this.isStickerCalculator() || !this.options || !this.state) return;
         try {
             var self = this;
-            var components = this.options.components.map(function (comp) {
+            var previousDraft = this.loadStickerDraft();
+            var previousComponents = previousDraft && Array.isArray(previousDraft.components)
+                ? previousDraft.components
+                : [];
+            var currentShape = this.options.calculator.item_shape;
+            var isCurrentCircle = currentShape === 'circle';
+
+            var components = this.options.components.map(function (comp, index) {
                 var st = self.state[comp.id];
                 if (!st) return null;
 
@@ -179,6 +195,30 @@ var WC = {
                     Object.keys(st.work_quantities).forEach(function (key) {
                         workQuantities[key] = st.work_quantities[key];
                     });
+                }
+
+                // Память размеров по формам: rect_* — для прямоугольных
+                // и произвольной формы, circle_diameter_mm — для круглых.
+                var previous = previousComponents[index] || null;
+                var rectWidth = null;
+                var rectHeight = null;
+                var circleDiameter = null;
+
+                if (isCurrentCircle) {
+                    // На круглом калькуляторе обновляем только диаметр;
+                    // прямоугольный размер остаётся из прошлого черновика.
+                    circleDiameter = self.parseDraftNumber(st.width_mm);
+                    if (previous) {
+                        rectWidth = self.parseDraftNumber(previous.rect_width_mm);
+                        rectHeight = self.parseDraftNumber(previous.rect_height_mm);
+                    }
+                } else {
+                    // Прямоугольные и произвольная форма используют width/height.
+                    rectWidth = self.parseDraftNumber(st.width_mm);
+                    rectHeight = self.parseDraftNumber(st.height_mm);
+                    if (previous) {
+                        circleDiameter = self.parseDraftNumber(previous.circle_diameter_mm);
+                    }
                 }
 
                 return {
@@ -190,14 +230,17 @@ var WC = {
                     lamination_side: st.lamination_side,
                     film_id: st.film_id,
                     work_ids: Array.isArray(st.work_ids) ? st.work_ids.slice() : [],
-                    work_quantities: workQuantities
+                    work_quantities: workQuantities,
+                    rect_width_mm: rectWidth,
+                    rect_height_mm: rectHeight,
+                    circle_diameter_mm: circleDiameter
                 };
             });
             if (components.indexOf(null) !== -1) return;
 
             window.sessionStorage.setItem(this.stickerDraftKey, JSON.stringify({
                 version: 1,
-                item_shape: this.options.calculator.item_shape,
+                item_shape: currentShape,
                 circulation: this.state.circulation,
                 components: components
             }));
@@ -259,23 +302,44 @@ var WC = {
             });
         }
 
-        // Размер. При переходе между кругом и прямоугольником/произвольной
-        // формой диаметр равен ширине; обратно получается квадрат.
-        var w = parseFloat(saved.width_mm);
-        var h = parseFloat(saved.height_mm);
-        if (isFinite(w) && isFinite(h)) {
-            var targetShape = this.options.calculator.item_shape;
-            if (targetShape === 'circle' || savedShape === 'circle') {
-                h = w;
+        // Размер. Для каждой формы своя память: прямоугольные и
+        // произвольная форма используют width/height, круглые — диаметр.
+        var targetShape = this.options.calculator.item_shape;
+        if (targetShape === 'circle') {
+            var savedDiameter = this.parseDraftNumber(saved.circle_diameter_mm);
+            if (savedDiameter === null) {
+                savedDiameter = this.parseDraftNumber(saved.width_mm);
             }
-            if (targetShape === 'circle') {
+            if (savedDiameter !== null) {
+                savedDiameter = Math.trunc(savedDiameter);
                 var minDiameter = Math.max(comp.size.min_width_mm, comp.size.min_height_mm);
                 var maxDiameter = Math.min(comp.size.max_width_mm, comp.size.max_height_mm);
-                if (w >= minDiameter && w <= maxDiameter) {
-                    st.width_mm = w;
-                    st.height_mm = w;
+                if (savedDiameter >= minDiameter && savedDiameter <= maxDiameter) {
+                    st.width_mm = savedDiameter;
+                    st.height_mm = savedDiameter;
                 }
-            } else if (
+            }
+        } else {
+            var savedRectWidth = this.parseDraftNumber(saved.rect_width_mm);
+            var savedRectHeight = this.parseDraftNumber(saved.rect_height_mm);
+            var w;
+            var h;
+            if (savedRectWidth !== null && savedRectHeight !== null) {
+                w = savedRectWidth;
+                h = savedRectHeight;
+            } else {
+                // Совместимость со старым черновиком: берём текущие размеры
+                // и, как раньше, превращаем диаметр в квадрат.
+                w = this.parseDraftNumber(saved.width_mm);
+                h = this.parseDraftNumber(saved.height_mm);
+                if (savedShape === 'circle') {
+                    h = w;
+                }
+            }
+            if (w !== null) w = Math.trunc(w);
+            if (h !== null) h = Math.trunc(h);
+            if (
+                w !== null && h !== null &&
                 w >= comp.size.min_width_mm && w <= comp.size.max_width_mm &&
                 h >= comp.size.min_height_mm && h <= comp.size.max_height_mm
             ) {
@@ -479,8 +543,10 @@ var WC = {
      * Блок размера.
      * Логика:
      * - Выпадающий список: пресеты + «Свой размер».
-     * - При выборе пресета поля ширины/высоты скрыты.
-     * - При выборе «Свой размер» — появляются два поля ввода.
+     * - Поля ширины/высоты всегда видны; при выборе пресета в них
+     *   подставляются его размеры.
+     * - При ручном вводе подбирается подходящий пресет, иначе «Свой размер».
+     * - Поля принимают только целые значения.
      * - Валидация: при вводе меньше min / больше max — красная рамка
      *   и постоянная подсказка. Значение НЕ подставляется.
      */
@@ -496,11 +562,43 @@ var WC = {
         field.appendChild(label);
 
         var hasPresets = comp.size.presets.length > 0;
+        var sizeWidget = null;
+        var selfSize = this;
+
+        function findPresetValue() {
+            if (!hasPresets) return 'custom';
+            var current = selfSize.state[comp.id];
+            for (var i = 0; i < comp.size.presets.length; i++) {
+                var preset = comp.size.presets[i];
+                if (
+                    Math.abs(preset.w - current.width_mm) < 0.0001 &&
+                    Math.abs(preset.h - current.height_mm) < 0.0001
+                ) {
+                    return 'preset_' + i;
+                }
+            }
+            return 'custom';
+        }
+
+        function limitToInteger(input) {
+            input.setAttribute('inputmode', 'numeric');
+            input.addEventListener('keydown', function (e) {
+                if (e.key === '.' || e.key === ',' || e.key === 'e' || e.key === 'E') {
+                    e.preventDefault();
+                }
+            });
+            input.addEventListener('input', function () {
+                var value = parseFloat(input.value);
+                if (isFinite(value) && value !== Math.trunc(value)) {
+                    input.value = String(Math.trunc(value));
+                }
+            });
+        }
 
         // Сам выпадающий список создаётся ниже, после полей ширины/высоты:
-        // ему нужны ссылки на row и inputs для варианта «Свой размер».
+        // ему нужны ссылки на row и inputs.
 
-        // --- Ряд полей ширины/высоты (скрыт, если выбран пресет) ---
+        // --- Ряд полей ширины/высоты (всегда виден) ---
         // У круга списка размеров нет: всегда видно одно поле «Диаметр».
         var row = document.createElement('div');
         row.className = 'wc-size-row';
@@ -517,6 +615,7 @@ var WC = {
         wInput.value = this.state[comp.id].width_mm;
         wInput.dataset.field = 'width';
         wInput.dataset.componentId = comp.id;
+        limitToInteger(wInput);
 
         // При каждом изменении:
         //  - обновляем state,
@@ -530,6 +629,9 @@ var WC = {
             // У круга диаметр задаёт и ширину, и высоту.
             if (isCircle) {
                 this.state[comp.id].height_mm = v;
+            }
+            if (sizeWidget) {
+                sizeWidget.setValue(findPresetValue());
             }
             this.updateSizePreview();
             this.markDirty();
@@ -564,9 +666,13 @@ var WC = {
             hInput.value = this.state[comp.id].height_mm;
             hInput.dataset.field = 'height';
             hInput.dataset.componentId = comp.id;
+            limitToInteger(hInput);
 
             hInput.addEventListener('input', () => {
                 this.state[comp.id].height_mm = parseFloat(hInput.value) || 0;
+                if (sizeWidget) {
+                    sizeWidget.setValue(findPresetValue());
+                }
                 this.updateSizePreview();
                 this.markDirty();
                 this.validateSizeField(comp, 'height', hInput, hCell);
@@ -600,45 +706,31 @@ var WC = {
             // Выбранный пресет определяем по текущим размерам из state:
             // так после переноса параметров покажется либо подходящий пресет,
             // либо «Свой размер» с полями ширины/высоты.
-            var selectedSize = 'custom';
-            if (hasPresets) {
-                var currentSize = this.state[comp.id];
-                for (var pi = 0; pi < comp.size.presets.length; pi++) {
-                    var preset = comp.size.presets[pi];
-                    if (
-                        Math.abs(preset.w - currentSize.width_mm) < 0.0001 &&
-                        Math.abs(preset.h - currentSize.height_mm) < 0.0001
-                    ) {
-                        selectedSize = 'preset_' + pi;
-                        break;
-                    }
-                }
-            }
-            if (selectedSize === 'custom') {
-                row.classList.remove('wc-hidden');
-            } else {
-                row.classList.add('wc-hidden');
-            }
-
-            var selfSize = this;
-            var sizeWidget = this._buildDropdown(
+            var selectedSize = findPresetValue();
+            sizeWidget = this._buildDropdown(
                 sizeOptions,
                 selectedSize,
                 function (value, opt) {
                     if (value === 'custom') {
-                        // Показываем поля ввода. Подставляем текущие значения,
+                        // Поля всегда видны; подставляем текущие значения,
                         // чтобы клиент мог их сразу править.
-                        row.classList.remove('wc-hidden');
                         wInput.value = selfSize.state[comp.id].width_mm;
                         if (hInput) {
                             hInput.value = selfSize.state[comp.id].height_mm;
                         }
                     } else {
-                        // Пресет — берём ширину/высоту из опции.
+                        // Пресет — берём ширину/высоту из опции и обновляем
+                        // видимые поля, не скрывая их.
                         selfSize.state[comp.id].width_mm = opt.w;
                         selfSize.state[comp.id].height_mm = opt.h;
-                        // Скрываем поля (значения всё равно берутся из state).
-                        row.classList.add('wc-hidden');
+                        wInput.value = opt.w;
+                        if (hInput) {
+                            hInput.value = opt.h;
+                        }
+                        selfSize.validateSizeField(comp, 'width', wInput, wCell);
+                        if (hInput) {
+                            selfSize.validateSizeField(comp, 'height', hInput, hCell);
+                        }
                         selfSize.updateSizePreview();
                     }
                     selfSize.markDirty();
