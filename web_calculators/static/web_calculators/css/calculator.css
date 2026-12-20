@@ -1765,3 +1765,55 @@ html.wc-embedded:not(.wc-internal) #wc-circulation-hint {
     display: none;
 }
 
+/* Технические требования под карточкой тиража (только сайт). */
+.wc-technical-requirements {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0 1.35rem;
+}
+
+.wc-technical-requirements__title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0B8661;
+    white-space: nowrap;
+}
+
+.wc-technical-requirements__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    max-width: 100%;
+    color: #245c4b;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.wc-technical-requirements__link:hover .wc-technical-requirements__name {
+    text-decoration: underline;
+}
+
+.wc-technical-requirements__pdf {
+    width: 1.1rem;
+    height: 1.35rem;
+    flex: 0 0 auto;
+}
+
+.wc-technical-requirements__name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 700px) {
+    .wc-technical-requirements {
+        padding: 0 1rem;
+    }
+}
+

@@ -18,6 +18,7 @@ VichisliniyaMultipageModel, Laminate, AdditionalWork — создаются в �
 # ===== СТАНДАРТНЫЕ ИМПОРТЫ =====
 import logging
 import math
+import os
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -324,6 +325,14 @@ def get_options(calculator):
             'default_size_preset_id': comp.default_size_preset.id if comp.default_size_preset else None,
         })
 
+    technical_file = calculator.technical_requirements_file
+    technical_requirements = None
+    if technical_file:
+        technical_requirements = {
+            'url': _webcalc_file_url(technical_file),
+            'name': os.path.basename(technical_file.name),
+        }
+
     return {
         'success': True,
         'calculator': {
@@ -340,6 +349,7 @@ def get_options(calculator):
             'circulation_presets': circulation_presets,
             'quantity_presets': quantity_presets,
         },
+        'technical_requirements': technical_requirements,
         'components': components_data,
     }
 

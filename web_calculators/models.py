@@ -187,6 +187,16 @@ class WebCalculator(models.Model):
         help_text='Тираж округляется до ближайшего кратного этому шагу',
     )
 
+    # PDF с техническими требованиями к макетам. Показывается на сайте
+    # под карточкой «Тираж, шт.». Один файл на калькулятор.
+    technical_requirements_file = models.FileField(
+        verbose_name='Технические требования (PDF)',
+        upload_to='web_calculators/technical_requirements/',
+        blank=True,
+        null=True,
+        help_text='PDF-файл, который будет показан на сайте под полем тиража',
+    )
+
 
 
     # Включён ли калькулятор. Выключенные не отдаются в API.

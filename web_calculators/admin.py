@@ -251,6 +251,10 @@ class WebCalculatorAdmin(NestedModelAdmin):
                 'default_circulation',
             ),
         }),
+        ('Технические требования', {
+            'fields': ('technical_requirements_file',),
+            'description': 'PDF-файл, который показывается на сайте под карточкой тиража.',
+        }),
         ('Служебная информация', {
             'fields': ('created_at', 'updated_at'),
             'classes': ('collapse',),

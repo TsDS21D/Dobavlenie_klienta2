@@ -477,6 +477,9 @@ var WC = {
         // Строим блок тиража (селект пресетов + поле ввода + подсказка).
         this.buildCirculationBlock();
 
+        // Технические требования под карточкой тиража — только на сайте.
+        this.setupTechnicalRequirements();
+
         // Если калькулятор многостраничный — показываем блок многостраничных полей.
         if (this.options.calculator.product_type === 'multipage') {
             this.setupMultipageFields();
@@ -1708,6 +1711,37 @@ var WC = {
         });
 
         return field;
+    },
+
+    /**
+     * Показывает строку «Технические требования» под карточкой тиража.
+     * Только в клиентском iframe и только если файл загружен.
+     */
+    setupTechnicalRequirements: function () {
+        var row = document.getElementById('wc-technical-requirements');
+        if (!row) return;
+
+        if (!this.isEmbedded) {
+            row.style.display = 'none';
+            return;
+        }
+
+        var tech = this.options && this.options.technical_requirements;
+        if (!tech || !tech.url) {
+            row.style.display = 'none';
+            return;
+        }
+
+        var link = document.getElementById('wc-technical-requirements-link');
+        var name = document.getElementById('wc-technical-requirements-name');
+        if (link) {
+            link.href = tech.url;
+            link.title = tech.name || '';
+        }
+        if (name) {
+            name.textContent = tech.name || 'Скачать файл';
+        }
+        row.style.display = 'flex';
     },
 
     // ========================================================================
