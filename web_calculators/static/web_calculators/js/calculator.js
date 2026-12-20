@@ -1036,6 +1036,7 @@ var WC = {
                 st.paper_id = p.id;
                 widget.setValue(p.id);
                 self._closePaperMenu(widget);
+                self.updateMaterialPreviews(comp);
                 self.markDirty();
                 self.scheduleAutoRecalc();
             });
@@ -1158,7 +1159,14 @@ var WC = {
      */
     buildLaminationBlock: function (comp) {
         var field = document.createElement('div');
-        field.className = 'wc-field';
+        field.className = 'wc-field wc-lamination-field';
+
+        var layout = document.createElement('div');
+        layout.className = 'wc-lamination-layout';
+
+        var main = document.createElement('div');
+        main.className = 'wc-lamination-main';
+        layout.appendChild(main);
 
         // Галочка «С ламинацией».
         var chk = document.createElement('label');
@@ -1173,7 +1181,7 @@ var WC = {
         chkText.textContent = 'С ламинацией';
         chk.appendChild(chkText);
 
-        field.appendChild(chk);
+        main.appendChild(chk);
 
         // Дополнительные поля (сторона, плёнка) — видимы, только если галочка.
         var extra = document.createElement('div');
@@ -1209,7 +1217,7 @@ var WC = {
         // --- Плёнка ---
         if (comp.lamination.films.length) {
             var filmField = document.createElement('div');
-            filmField.className = 'wc-field';
+            filmField.className = 'wc-field wc-lamination-film';
 
             var filmLabel = document.createElement('label');
             filmLabel.textContent = 'Плёнка';
@@ -1226,10 +1234,22 @@ var WC = {
                     selfFilm.state[comp.id].film_id = parseInt(value, 10);
                     selfFilm.markDirty();
                     selfFilm.scheduleAutoRecalc();
-                }
+                },
+                { className: 'wc-film-select' }
             );
             filmField.appendChild(filmWidget.container);
             extra.appendChild(filmField);
+        }
+
+        main.appendChild(extra);
+
+        // Превью материалов — только в клиентском iframe на сайте.
+        if (this.isEmbedded) {
+            var previews = document.createElement('div');
+            previews.className = 'wc-material-previews';
+            previews.style.display = 'none';
+            layout.appendChild(previews);
+            comp._materialPreviewsWrap = previews;
         }
 
         // --- Обработчик галочки ---
@@ -1242,11 +1262,12 @@ var WC = {
             this.syncPaperForLamination(comp);
         });
 
-        field.appendChild(extra);
+        field.appendChild(layout);
 
         // Приводим список бумаг в соответствие с текущим состоянием
         // галочки (на случай, если ламинация включена по умолчанию).
         this.syncPaperForLamination(comp);
+        this.updateMaterialPreviews(comp);
 
         return field;
     },
@@ -1298,11 +1319,138 @@ var WC = {
         // 4. Переключаем бумагу, показываем подсказку и пересчитываем цену.
         st.paper_id = target.id;
         widget.setValue(target.id);
+        this.updateMaterialPreviews(comp);
         this.flashFieldHint(
             comp._paperField,
             'Материал автоматически заменён на подходящий для ламинации'
         );
         this.scheduleAutoRecalc();
+    },
+
+    /**
+     * Показывает превью выбранного материала в клиентском калькуляторе.
+     * В ИС и во внутреннем iframe блок не создаётся.
+     */
+    updateMaterialPreviews: function (comp) {
+        var wrap = comp._materialPreviewsWrap;
+        if (!wrap) return;
+
+        if (!this.isEmbedded) {
+            wrap.style.display = 'none';
+            wrap.innerHTML = '';
+            return;
+        }
+
+        var st = this.state[comp.id];
+        var paper = null;
+        for (var i = 0; i < comp.papers.length; i++) {
+            if (String(comp.papers[i].id) === String(st.paper_id)) {
+                paper = comp.papers[i];
+                break;
+            }
+        }
+
+        var images = paper && Array.isArray(paper.images) ? paper.images.slice(0, 2) : [];
+        wrap.innerHTML = '';
+        if (!images.length) {
+            wrap.style.display = 'none';
+            return;
+        }
+
+        wrap.style.display = '';
+        var self = this;
+        images.forEach(function (imgData) {
+            if (!imgData) return;
+            var previewUrl = imgData.preview || imgData.full || '';
+            if (!previewUrl) return;
+            var fullUrl = imgData.full || previewUrl;
+
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'wc-material-preview';
+            button.setAttribute('aria-label', 'Открыть изображение материала');
+
+            var image = document.createElement('img');
+            image.src = previewUrl;
+            image.alt = (paper && paper.name) ? paper.name : 'Материал';
+            image.loading = 'lazy';
+            image.draggable = false;
+            image.addEventListener('error', function () {
+                button.remove();
+                if (!wrap.querySelector('.wc-material-preview')) {
+                    wrap.style.display = 'none';
+                }
+            });
+
+            button.appendChild(image);
+            button.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                self.openMaterialPreview(fullUrl, image.alt);
+            });
+            wrap.appendChild(button);
+        });
+
+        if (!wrap.querySelector('.wc-material-preview')) {
+            wrap.style.display = 'none';
+        }
+    },
+
+    /**
+     * Модалка с полной картинкой материала внутри iframe калькулятора.
+     */
+    openMaterialPreview: function (src, altText) {
+        if (!src) return;
+
+        var modal = document.getElementById('wc-material-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'wc-material-modal';
+            modal.className = 'wc-material-modal';
+            modal.setAttribute('role', 'dialog');
+            modal.setAttribute('aria-modal', 'true');
+            modal.setAttribute('aria-hidden', 'true');
+
+            var dialog = document.createElement('div');
+            dialog.className = 'wc-material-modal__dialog';
+
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'wc-material-modal__close';
+            closeBtn.setAttribute('aria-label', 'Закрыть');
+            closeBtn.textContent = '×';
+
+            var image = document.createElement('img');
+            image.className = 'wc-material-modal__image';
+            image.alt = 'Материал';
+
+            dialog.appendChild(closeBtn);
+            dialog.appendChild(image);
+            modal.appendChild(dialog);
+            document.body.appendChild(modal);
+
+            function hideModal() {
+                modal.classList.remove('is-open');
+                modal.setAttribute('aria-hidden', 'true');
+            }
+
+            closeBtn.addEventListener('click', hideModal);
+            modal.addEventListener('click', function (e) {
+                if (e.target === modal) hideModal();
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && modal.classList.contains('is-open')) {
+                    hideModal();
+                }
+            });
+        }
+
+        var modalImage = modal.querySelector('.wc-material-modal__image');
+        if (!modalImage) return;
+        modalImage.src = src;
+        modalImage.alt = altText || 'Материал';
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
     },
 
     /**
@@ -1474,7 +1622,8 @@ var WC = {
                     }
                     self.markDirty();
                     self.scheduleAutoRecalc();
-                }
+                },
+                { className: 'wc-quantity-select-wrap' }
             );
             row.appendChild(qtyWidget.container);
             row.appendChild(inputWrap);

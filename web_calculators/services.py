@@ -20,6 +20,8 @@ import logging
 import math
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
+
 # ============================================================================
 # ОБЩИЕ ДАННЫЕ МОДУЛЯ
 # ============================================================================
@@ -109,6 +111,35 @@ class OrderCalculationError(Exception):
 # ПУБЛИЧНЫЙ ВХОД: OPTIONS
 # ============================================================================
 
+def _webcalc_file_url(file_field):
+    """Абсолютный HTTPS-URL загруженного файла ИС или пустая строка."""
+    if not file_field:
+        return ''
+    url = file_field.url
+    if url.startswith('http://') or url.startswith('https://'):
+        return url
+    base = getattr(settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru')
+    return base.rstrip('/') + url
+
+
+def _paper_preview_images(paper_link):
+    """До двух картинок материала: уменьшенная и полная."""
+    images = []
+    for preview_field, full_field in (
+        (paper_link.preview_image_1, paper_link.full_image_1),
+        (paper_link.preview_image_2, paper_link.full_image_2),
+    ):
+        preview_url = _webcalc_file_url(preview_field)
+        full_url = _webcalc_file_url(full_field)
+        if not preview_url and not full_url:
+            continue
+        images.append({
+            'preview': preview_url or full_url,
+            'full': full_url or preview_url,
+        })
+    return images
+
+
 def get_options(calculator):
     """
     Возвращает структуру опций веб-калькулятора для внешнего сайта.
@@ -166,6 +197,7 @@ def get_options(calculator):
                 'allow_lamination': cp.allow_lamination,
                 'category_id': cp.category_id,
                 'category_name': cp.category.name if cp.category else '',
+                'images': _paper_preview_images(cp),
             })
             if cp.allow_lamination:
                 has_lamination_paper = True

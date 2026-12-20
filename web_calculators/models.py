@@ -838,6 +838,37 @@ class WebCalculatorComponentPaper(models.Model):
         help_text='Если не отмечено — бумага недоступна, когда клиент включает ламинацию',
     )
 
+    # Картинки материала для превью в клиентском калькуляторе.
+    # До двух изображений; для каждого — уменьшенная и полная версия.
+    preview_image_1 = models.FileField(
+        verbose_name='Превью 1',
+        upload_to='web_calculators/paper_previews/',
+        blank=True,
+        null=True,
+        help_text='Уменьшенная картинка для превью в калькуляторе',
+    )
+    full_image_1 = models.FileField(
+        verbose_name='Полная картинка 1',
+        upload_to='web_calculators/paper_previews/',
+        blank=True,
+        null=True,
+        help_text='Полная картинка для модального окна',
+    )
+    preview_image_2 = models.FileField(
+        verbose_name='Превью 2',
+        upload_to='web_calculators/paper_previews/',
+        blank=True,
+        null=True,
+        help_text='Вторая уменьшенная картинка (если нужна)',
+    )
+    full_image_2 = models.FileField(
+        verbose_name='Полная картинка 2',
+        upload_to='web_calculators/paper_previews/',
+        blank=True,
+        null=True,
+        help_text='Вторая полная картинка для модального окна',
+    )
+
     # Порядок сортировки в выпадающем списке.
     order = models.PositiveIntegerField(
         verbose_name='Порядок',

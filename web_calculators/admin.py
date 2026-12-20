@@ -80,7 +80,10 @@ class WebCalculatorComponentPaperInline(NestedTabularInline):
     """
     model = WebCalculatorComponentPaper
     extra = 1
-    fields = ('order', 'category', 'material', 'customer_name', 'allow_lamination')
+    fields = (
+        'order', 'category', 'material', 'customer_name', 'allow_lamination',
+        'preview_image_1', 'full_image_1', 'preview_image_2', 'full_image_2',
+    )
     ordering = ('order', 'id')
     autocomplete_fields = ('material',)
     verbose_name = 'Доступная бумага'
