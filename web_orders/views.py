@@ -2216,7 +2216,12 @@ def api_client_files(request):
                     'created_at': timezone.localtime(file_obj.created_at).strftime('%d.%m.%Y %H:%M'),
                     'comments': [
                         {
-                            'author': c.get_author_kind_display(),
+                            # Клиенту показываем «Типография» вместо «Менеджер».
+                            'author': (
+                                'Типография'
+                                if c.author_kind == WebOrderItemFileComment.AUTHOR_MANAGER
+                                else c.get_author_kind_display()
+                            ),
                             'author_kind': c.author_kind,
                             'text': c.text,
                             'created_at': timezone.localtime(c.created_at).strftime('%d.%m.%Y %H:%M'),
