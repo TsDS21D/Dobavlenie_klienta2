@@ -2242,6 +2242,89 @@ def api_site_pending_files(request):
 
     return _beauty_cors(request, _api_site_pending_files_impl(request))
 
+
+# ============================================================================
+# УДАЛЕНИЕ ЗАГРУЖЕННОГО ФАЙЛА КОРЗИНЫ (до оформления заказа)
+# ============================================================================
+
+def _api_site_delete_pending_file_impl(request, pending_id):
+    """
+    POST /web-orders/api/site/pending-files/<id>/delete/
+
+    Удаляет pending-файл, если он ещё не привязан к позиции заказа.
+    Нужно для крестика на /order: иначе удалённый в браузере файл
+    остаётся в ИС и позже привязывается к заказу по line_uid.
+    """
+    from .models import WebOrderItemFile, WebOrderPendingFile
+    from .upload_tokens import parse_upload_token
+
+    payload = parse_upload_token(request.headers.get('X-Upload-Token', ''))
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    pending = WebOrderPendingFile.objects.filter(
+        pk=pending_id,
+        cart_token=payload['cart_token'],
+    ).first()
+
+    if pending is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Файл не найден',
+        }, status=404)
+
+    file_name = pending.file.name if pending.file else ''
+    preview_name = pending.preview.name if pending.preview else ''
+    file_storage = pending.file.storage if pending.file else None
+    preview_storage = pending.preview.storage if pending.preview else None
+
+    # После оформления заказа item-файл ссылается на тот же физический
+    # файл. Если он уже используется в заказе — удаляем только pending-
+    # запись, сам файл не трогаем.
+    file_shared = bool(
+        file_name and WebOrderItemFile.objects.filter(file=file_name).exists()
+    )
+    preview_shared = bool(
+        preview_name and WebOrderItemFile.objects.filter(preview=preview_name).exists()
+    )
+
+    pending.delete()
+
+    if file_storage and file_name and not file_shared:
+        try:
+            file_storage.delete(file_name)
+        except OSError:
+            pass
+
+    if preview_storage and preview_name and not preview_shared:
+        try:
+            preview_storage.delete(preview_name)
+        except OSError:
+            pass
+
+    return JsonResponse({'success': True})
+
+
+@csrf_exempt
+def api_site_delete_pending_file(request, pending_id):
+    """Публичная CORS-обёртка удаления pending-файла."""
+    if request.method == 'OPTIONS':
+        return _beauty_cors(request, HttpResponse(status=204))
+
+    if request.method != 'POST':
+        return _beauty_cors(request, JsonResponse({
+            'success': False,
+            'error': 'Метод не поддерживается',
+        }, status=405))
+
+    return _beauty_cors(
+        request,
+        _api_site_delete_pending_file_impl(request, pending_id),
+    )
+
 # ============================================================================
 # ФАЙЛЫ МАКЕТОВ ДЛЯ ЛИЧНОГО КАБИНЕТА КЛИЕНТА
 # ============================================================================

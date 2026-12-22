@@ -233,6 +233,14 @@ urlpatterns = [
         name='api_site_pending_files',
     ),
 
+    # POST /web-orders/api/site/pending-files/<id>/delete/
+    # Удаление файла, который ещё не привязан к заказу.
+    path(
+        'api/site/pending-files/<int:pending_id>/delete/',
+        views.api_site_delete_pending_file,
+        name='api_site_delete_pending_file',
+    ),
+
     # POST /web-orders/api/terms/quote/
     # Расчёт срока для корзины сайта (ничего не сохраняет).
     path(
