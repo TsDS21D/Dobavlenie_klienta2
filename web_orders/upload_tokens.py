@@ -322,3 +322,57 @@ def parse_invoice_token(token):
         return None
 
     return payload
+
+
+# ============================================================================
+# ТОКЕНЫ НА ПРЕВЬЮ ПРОМЕЖУТОЧНОГО ФАЙЛА (до оформления заказа)
+# ============================================================================
+# Превью pending-файла показывается браузеру на /order сразу после загрузки.
+# У файла ещё нет id записи WebOrderItemFile, поэтому используется отдельный
+# токен с id WebOrderPendingFile.
+# ============================================================================
+
+
+def make_pending_preview_token(pending_id, ttl_seconds=None):
+    """Создаёт подписанный токен на просмотр превью pending-файла."""
+    if not _get_secret():
+        raise ValueError('Не настроен WEB_ORDER_UPLOAD_SECRET (или BUKVA_SENDER_TOKEN)')
+
+    if ttl_seconds is None:
+        ttl_seconds = 3600
+
+    payload = {
+        'pid': int(pending_id),
+        'exp': int(time.time()) + int(ttl_seconds),
+    }
+
+    payload_b64 = base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(',', ':')).encode('utf-8')
+    ).decode('ascii').rstrip('=')
+
+    return f'{payload_b64}.{_sign(payload_b64)}'
+
+
+def parse_pending_preview_token(token):
+    """Проверяет токен превью pending-файла. Возвращает payload или None."""
+    if not token or '.' not in token:
+        return None
+
+    payload_b64, signature = token.rsplit('.', 1)
+
+    if not hmac.compare_digest(signature, _sign(payload_b64)):
+        return None
+
+    try:
+        padded = payload_b64 + '=' * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode('ascii')))
+    except (ValueError, json.JSONDecodeError):
+        return None
+
+    if not isinstance(payload, dict) or not payload.get('pid'):
+        return None
+
+    if int(payload.get('exp', 0)) < int(time.time()):
+        return None
+
+    return payload

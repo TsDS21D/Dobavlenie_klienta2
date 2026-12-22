@@ -28,7 +28,39 @@ from .models import (
     OrderNumberAllocation,
 )
 from .services import convert_web_order_to_order, get_site_status_payload
+from .previews import attach_preview_to_file
 from sroki.services import compute_terms
+
+
+def _preview_base_url():
+    return getattr(
+        settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru'
+    ).rstrip('/')
+
+
+def _item_preview_url(file_obj):
+    """Подписанная ссылка на превью файла позиции (или пустая строка)."""
+    if not file_obj.preview:
+        return ''
+    from .upload_tokens import make_download_token
+
+    token = make_download_token(file_obj.id)
+    return '%s/web-orders/files/%d/preview/?token=%s' % (
+        _preview_base_url(), file_obj.id, token,
+    )
+
+
+def _pending_preview_url(pending):
+    """Подписанная ссылка на превью файла до оформления заказа."""
+    if not pending.preview:
+        return ''
+    from .upload_tokens import make_pending_preview_token
+
+    token = make_pending_preview_token(pending.id)
+    return '%s/web-orders/files/pending/%d/preview/?token=%s' % (
+        _preview_base_url(), pending.id, token,
+    )
+
 
 def _to_decimal(value):
     """
@@ -147,6 +179,10 @@ def _attach_pending_files(item, cart_token, file_ids, line_uid=''):
         if pending.file:
             # Переносим ссылку на файл в хранилище, не копируя байты.
             file_obj.file.name = pending.file.name
+
+        if pending.preview:
+            # Превью тоже переносим ссылкой, без повторной генерации.
+            file_obj.preview.name = pending.preview.name
 
         file_obj.save()
         pending.delete()
@@ -1654,6 +1690,7 @@ def api_upload_item_file(request, item_id):
         attach_file_to_order(file_obj)
 
     file_obj.save()
+    attach_preview_to_file(file_obj)
 
     return JsonResponse({
         'success': True,
@@ -1661,6 +1698,7 @@ def api_upload_item_file(request, item_id):
         'display_name': file_obj.display_name,
         'display_size': file_obj.display_size,
         'url': file_obj.file.url if file_obj.file else '',
+        'preview_url': _item_preview_url(file_obj),
         # link_url и is_client_visible нужны, чтобы фронтенд мог сразу
         # нарисовать строку файла без перезагрузки страницы.
         'link_url': file_obj.link_url or '',
@@ -1734,6 +1772,76 @@ def api_add_file_comment(request, file_id):
         'is_client_visible': comment.is_client_visible,
         'created_at': timezone.localtime(comment.created_at).strftime('%d.%m.%Y %H:%M'),
     }, status=201)
+
+# ============================================================================
+# ПРЕВЬЮ ФАЙЛА МАКЕТА
+# ============================================================================
+# Наружу отдаём только маленькую JPEG-картинку, а не исходный макет.
+# Доступ — по короткой подписанной ссылке, как у скачивания файла.
+
+
+def api_preview_item_file(request, file_id):
+    """GET /web-orders/files/<id>/preview/?token=... — превью файла позиции."""
+    from .upload_tokens import parse_download_token
+
+    token = request.GET.get('token', '')
+    payload = parse_download_token(token)
+
+    if payload is None or int(payload.get('fid', 0)) != int(file_id):
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка недействительна или устарела',
+        }, status=403)
+
+    file_obj = get_object_or_404(WebOrderItemFile, pk=file_id)
+    if not file_obj.preview:
+        return JsonResponse({
+            'success': False,
+            'error': 'Превью не найдено',
+        }, status=404)
+
+    try:
+        handle = file_obj.preview.open('rb')
+    except (FileNotFoundError, OSError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Превью не найдено',
+        }, status=404)
+
+    return FileResponse(handle, content_type='image/jpeg')
+
+
+def api_preview_pending_file(request, pending_id):
+    """GET /web-orders/files/pending/<id>/preview/?token=..."""
+    from .models import WebOrderPendingFile
+    from .upload_tokens import parse_pending_preview_token
+
+    token = request.GET.get('token', '')
+    payload = parse_pending_preview_token(token)
+
+    if payload is None or int(payload.get('pid', 0)) != int(pending_id):
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка недействительна или устарела',
+        }, status=403)
+
+    pending = get_object_or_404(WebOrderPendingFile, pk=pending_id)
+    if not pending.preview:
+        return JsonResponse({
+            'success': False,
+            'error': 'Превью не найдено',
+        }, status=404)
+
+    try:
+        handle = pending.preview.open('rb')
+    except (FileNotFoundError, OSError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Превью не найдено',
+        }, status=404)
+
+    return FileResponse(handle, content_type='image/jpeg')
+
 
 # ============================================================================
 # СКАЧИВАНИЕ ФАЙЛА МАКЕТА
@@ -2042,12 +2150,14 @@ def _api_site_upload_file_impl(request):
         pending.file = uploaded
 
     pending.save()
+    attach_preview_to_file(pending)
 
     return JsonResponse({
         'success': True,
         'id': pending.id,
         'display_name': pending.display_name,
         'display_size': pending.display_size,
+        'preview_url': _pending_preview_url(pending),
         'kind': pending.kind,
         'kind_display': pending.get_kind_display(),
         'comment': pending.comment,
@@ -2070,6 +2180,67 @@ def api_site_upload_file(request):
         }, status=405))
 
     return _beauty_cors(request, _api_site_upload_file_impl(request))
+
+
+# ============================================================================
+# СПИСОК УЖЕ ЗАГРУЖЕННЫХ ФАЙЛОВ КОРЗИНЫ (для восстановления /order)
+# ============================================================================
+
+def _api_site_pending_files_impl(request):
+    """
+    POST /web-orders/api/site/pending-files/
+
+    Браузер на /order после перезагрузки страницы запрашивает уже
+    загруженные файлы, чтобы вернуть список и превью. Доступ — по
+    подписанному X-Upload-Token конкретной корзины.
+    """
+    from .models import WebOrderPendingFile
+    from .upload_tokens import parse_upload_token
+
+    payload = parse_upload_token(request.headers.get('X-Upload-Token', ''))
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    cart_token = payload['cart_token']
+    files = []
+
+    for pending in WebOrderPendingFile.objects.filter(
+        cart_token=cart_token,
+    ).order_by('id'):
+        files.append({
+            'id': pending.id,
+            'line_uid': pending.line_uid or '',
+            'display_name': pending.display_name,
+            'display_size': pending.display_size,
+            'kind': pending.kind,
+            'kind_display': pending.get_kind_display(),
+            'comment': pending.comment,
+            'preview_url': _pending_preview_url(pending),
+            'created_at': timezone.localtime(pending.created_at).strftime('%d.%m.%Y %H:%M'),
+        })
+
+    return JsonResponse({
+        'success': True,
+        'files': files,
+    })
+
+
+@csrf_exempt
+def api_site_pending_files(request):
+    """Публичная CORS-обёртка списка pending-файлов."""
+    if request.method == 'OPTIONS':
+        return _beauty_cors(request, HttpResponse(status=204))
+
+    if request.method != 'POST':
+        return _beauty_cors(request, JsonResponse({
+            'success': False,
+            'error': 'Метод не поддерживается',
+        }, status=405))
+
+    return _beauty_cors(request, _api_site_pending_files_impl(request))
 
 # ============================================================================
 # ФАЙЛЫ МАКЕТОВ ДЛЯ ЛИЧНОГО КАБИНЕТА КЛИЕНТА
@@ -2212,6 +2383,7 @@ def api_client_files(request):
                     # (клиент или менеджер). Переписка — отдельно в comments.
                     'comment': file_obj.comment,
                     'download_url': download_path,
+                    'preview_url': _item_preview_url(file_obj),
                     'kind': file_obj.get_kind_display(),
                     'created_at': timezone.localtime(file_obj.created_at).strftime('%d.%m.%Y %H:%M'),
                     'comments': [
@@ -2597,6 +2769,7 @@ def _api_site_order_upload_impl(request):
         attach_file_to_order(file_obj)
 
     file_obj.save()
+    attach_preview_to_file(file_obj)
 
     # Правка от клиента — снова «на проверке», даже если макет был
     # утверждён: файл изменился, проверять заново.
@@ -2628,6 +2801,7 @@ def _api_site_order_upload_impl(request):
         'size': file_obj.display_size,
         'comment': file_obj.comment,
         'download_url': download_path,
+        'preview_url': _item_preview_url(file_obj),
     }, status=201)
 
 

@@ -191,6 +191,18 @@ urlpatterns = [
     ),
 
     path(
+        'files/<int:file_id>/preview/',
+        views.api_preview_item_file,
+        name='api_preview_item_file',
+    ),
+
+    path(
+        'files/pending/<int:pending_id>/preview/',
+        views.api_preview_pending_file,
+        name='api_preview_pending_file',
+    ),
+
+    path(
         'files/<int:file_id>/delete/',
         views.api_delete_item_file,
         name='api_delete_item_file',
@@ -211,6 +223,14 @@ urlpatterns = [
         'api/site/upload/',
         views.api_site_upload_file,
         name='api_site_upload_file',
+    ),
+
+    # POST /web-orders/api/site/pending-files/
+    # Список уже загруженных файлов корзины для восстановления /order.
+    path(
+        'api/site/pending-files/',
+        views.api_site_pending_files,
+        name='api_site_pending_files',
     ),
 
     # POST /web-orders/api/terms/quote/

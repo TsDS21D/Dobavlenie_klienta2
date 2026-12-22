@@ -723,6 +723,21 @@ def layout_upload_path(instance, filename):
     return f'web_orders/layouts/{today:%Y}/{today:%m}/{safe_name}{ext}'
 
 
+def preview_upload_path(instance, filename):
+    """
+    Куда физически кладём превью макета:
+    media/web_orders/previews/ГГГГ/ММ/<uuid><расширение>.
+    """
+    import os
+    import uuid
+    from django.utils import timezone
+
+    today = timezone.now()
+    ext = os.path.splitext(filename)[1].lower()[:10] or '.jpg'
+
+    return f'web_orders/previews/{today:%Y}/{today:%m}/{uuid.uuid4().hex}{ext}'
+
+
 class WebOrderItemFile(models.Model):
     """
     Файл (или ссылка) макета, привязанный к позиции заявки.
@@ -764,6 +779,13 @@ class WebOrderItemFile(models.Model):
         blank=True,
         null=True,
         help_text='Может быть пустым, если вместо файла передана ссылка',
+    )
+
+    preview = models.FileField(
+        verbose_name='Превью файла',
+        upload_to=preview_upload_path,
+        blank=True,
+        null=True,
     )
 
     link_url = models.URLField(
@@ -1038,6 +1060,13 @@ class WebOrderPendingFile(models.Model):
     file = models.FileField(
         verbose_name='Файл',
         upload_to=pending_upload_path,
+        blank=True,
+        null=True,
+    )
+
+    preview = models.FileField(
+        verbose_name='Превью файла',
+        upload_to=preview_upload_path,
         blank=True,
         null=True,
     )
