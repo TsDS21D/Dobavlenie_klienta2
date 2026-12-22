@@ -1813,6 +1813,37 @@ def render_webcalc_properties_text(properties_list):
     return '<br>'.join(lines)
 
 
+def _first_selected_material_preview_url(calculator, payload):
+    """URL превью первой картинки первого выбранного материала."""
+    from .models import WebCalculatorComponentPaper
+
+    components_by_id = {c.id: c for c in calculator.components.all()}
+
+    for comp_in in payload.get('components') or []:
+        comp = components_by_id.get(comp_in.get('component_id'))
+        if not comp:
+            continue
+
+        paper_id = comp_in.get('paper_id')
+        if not paper_id:
+            continue
+
+        link = WebCalculatorComponentPaper.objects.filter(
+            component=comp,
+            material_id=paper_id,
+        ).first()
+
+        if not link:
+            continue
+
+        if not link.preview_image_1:
+            return ''
+
+        return _webcalc_file_url(link.preview_image_1)
+
+    return ''
+
+
 def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=None):
     """
     Собирает словарь товара для Moguta API.
@@ -1868,6 +1899,7 @@ def build_product_for_webcalc(calculator, payload, proschet, price=None, mass_g=
 
     return {
         'title':             title[:200],
+        'image_url':         _first_selected_material_preview_url(calculator, payload),
         'code':              code,
         'price':             f'{actual_price:.2f}',
         'price_course':      f'{actual_price:.2f}',
