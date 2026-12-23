@@ -788,6 +788,16 @@ class WebOrderItemFile(models.Model):
         null=True,
     )
 
+    preview_pending = models.BooleanField(
+        verbose_name='Нужно построить превью',
+        default=False,
+    )
+
+    preview_attempts = models.PositiveSmallIntegerField(
+        verbose_name='Попыток построить превью',
+        default=0,
+    )
+
     link_url = models.URLField(
         verbose_name='Ссылка на макет',
         max_length=1000,
@@ -1069,6 +1079,16 @@ class WebOrderPendingFile(models.Model):
         upload_to=preview_upload_path,
         blank=True,
         null=True,
+    )
+
+    preview_pending = models.BooleanField(
+        verbose_name='Нужно построить превью',
+        default=False,
+    )
+
+    preview_attempts = models.PositiveSmallIntegerField(
+        verbose_name='Попыток построить превью',
+        default=0,
     )
 
     link_url = models.URLField(

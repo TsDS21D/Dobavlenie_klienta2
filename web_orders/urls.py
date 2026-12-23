@@ -203,6 +203,12 @@ urlpatterns = [
     ),
 
     path(
+        'files/<int:file_id>/preview-status/',
+        views.api_preview_status_item_file,
+        name='api_preview_status_item_file',
+    ),
+
+    path(
         'files/<int:file_id>/delete/',
         views.api_delete_item_file,
         name='api_delete_item_file',

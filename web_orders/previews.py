@@ -22,6 +22,7 @@ import io
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 from pathlib import Path
@@ -199,26 +200,55 @@ def _preview_with_inkscape(path: Path) -> Optional[bytes]:
 
 
 def _run_renderer(command: list[str]) -> bool:
+    process = None
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            timeout=PREVIEW_TIMEOUT,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+        popen_kwargs = {
+            'stdout': subprocess.PIPE,
+            'stderr': subprocess.PIPE,
+        }
+        if os.name != 'nt':
+            # Свой процесс-лидер: при таймауте убиваем и Inkscape,
+            # и всех его потомков, чтобы не копить зависшие процессы.
+            popen_kwargs['start_new_session'] = True
+
+        process = subprocess.Popen(command, **popen_kwargs)
+
+        try:
+            stdout, stderr = process.communicate(timeout=PREVIEW_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            if os.name != 'nt':
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    process.kill()
+            else:
+                process.kill()
+
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+            logger.warning(
+                'Рендерер %s не ответил за %s секунд и был остановлен',
+                command[0], PREVIEW_TIMEOUT,
+            )
+            return False
+
+        if process.returncode != 0:
+            stderr_text = (stderr or b'').decode('utf-8', errors='replace')
+            logger.warning(
+                'Рендерер %s завершился с кодом %s: %s',
+                command[0], process.returncode, stderr_text[:500],
+            )
+            return False
+
+        return True
+    except OSError:
         logger.exception('Ошибка запуска рендерера: %s', command[0])
+        if process is not None and process.poll() is None:
+            process.kill()
         return False
-
-    if result.returncode != 0:
-        stderr = (result.stderr or b'').decode('utf-8', errors='replace')
-        logger.warning(
-            'Рендерер %s завершился с кодом %s: %s',
-            command[0], result.returncode, stderr[:500],
-        )
-        return False
-
-    return True
 
 
 def _normalize_raster(path: Path) -> Optional[bytes]:

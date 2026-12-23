@@ -79,6 +79,12 @@ class Command(BaseCommand):
                 except (OSError, ValueError):
                     pass
 
+            if pending.preview:
+                try:
+                    pending.preview.delete(save=False)
+                except (OSError, ValueError):
+                    pass
+
             pending.delete()
             removed += 1
 

@@ -28,7 +28,6 @@ from .models import (
     OrderNumberAllocation,
 )
 from .services import convert_web_order_to_order, get_site_status_payload
-from .previews import attach_preview_to_file
 from sroki.services import compute_terms
 
 
@@ -183,6 +182,13 @@ def _attach_pending_files(item, cart_token, file_ids, line_uid=''):
         if pending.preview:
             # Превью тоже переносим ссылкой, без повторной генерации.
             file_obj.preview.name = pending.preview.name
+            file_obj.preview_pending = False
+            file_obj.preview_attempts = pending.preview_attempts
+        else:
+            # Превью ещё строится или не получилось — позиция
+            # продолжит очередь, уже как item-файл.
+            file_obj.preview_pending = pending.preview_pending
+            file_obj.preview_attempts = pending.preview_attempts
 
         file_obj.save()
         pending.delete()
@@ -1658,6 +1664,9 @@ def api_upload_item_file(request, item_id):
         file_obj.size = uploaded.size
         file_obj.content_type = getattr(uploaded, 'content_type', '') or ''
         file_obj.file = uploaded
+        # Превью построит отдельный фоновый обработчик.
+        file_obj.preview_pending = True
+        file_obj.preview_attempts = 0
 
     # ========================================================================
     # ФАЙЛ, ЗАГРУЖЕННЫЙ ПОСЛЕ КОНВЕРТАЦИИ, ТОЖЕ ДОЛЖЕН ПОПАСТЬ В ЗАКАЗ
@@ -1690,7 +1699,6 @@ def api_upload_item_file(request, item_id):
         attach_file_to_order(file_obj)
 
     file_obj.save()
-    attach_preview_to_file(file_obj)
 
     return JsonResponse({
         'success': True,
@@ -1699,6 +1707,7 @@ def api_upload_item_file(request, item_id):
         'display_size': file_obj.display_size,
         'url': file_obj.file.url if file_obj.file else '',
         'preview_url': _item_preview_url(file_obj),
+        'preview_pending': bool(file_obj.preview_pending),
         # link_url и is_client_visible нужны, чтобы фронтенд мог сразу
         # нарисовать строку файла без перезагрузки страницы.
         'link_url': file_obj.link_url or '',
@@ -1841,6 +1850,30 @@ def api_preview_pending_file(request, pending_id):
         }, status=404)
 
     return FileResponse(handle, content_type='image/jpeg')
+
+
+def api_preview_status_item_file(request, file_id):
+    """
+    GET /web-orders/files/<id>/preview-status/?token=...
+
+    Используется ЛК после загрузки правки: пока фоновая генерация идёт,
+    сайт опрашивает статус и затем подставляет готовое превью.
+    """
+    from .upload_tokens import parse_download_token
+
+    payload = parse_download_token(request.GET.get('token', ''))
+    if payload is None or int(payload.get('fid', 0)) != int(file_id):
+        return _beauty_cors(request, JsonResponse({
+            'success': False,
+            'error': 'Ссылка недействительна или устарела',
+        }, status=403))
+
+    file_obj = get_object_or_404(WebOrderItemFile, pk=file_id)
+    return _beauty_cors(request, JsonResponse({
+        'success': True,
+        'preview_url': _item_preview_url(file_obj),
+        'preview_pending': bool(file_obj.preview_pending),
+    }))
 
 
 # ============================================================================
@@ -2055,7 +2088,7 @@ def _beauty_cors(request, response):
         else BEAUTY_UPLOAD_ALLOWED_ORIGINS[0]
     )
     response['Access-Control-Allow-Headers'] = 'X-Upload-Token, Content-Type'
-    response['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
+    response['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
     response['Access-Control-Max-Age'] = '86400'
     response['Vary'] = 'Origin'
     return response
@@ -2148,9 +2181,11 @@ def _api_site_upload_file_impl(request):
         pending.size = uploaded.size
         pending.content_type = getattr(uploaded, 'content_type', '') or ''
         pending.file = uploaded
+        # Превью построит отдельный фоновый обработчик.
+        pending.preview_pending = True
+        pending.preview_attempts = 0
 
     pending.save()
-    attach_preview_to_file(pending)
 
     return JsonResponse({
         'success': True,
@@ -2158,6 +2193,7 @@ def _api_site_upload_file_impl(request):
         'display_name': pending.display_name,
         'display_size': pending.display_size,
         'preview_url': _pending_preview_url(pending),
+        'preview_pending': bool(pending.preview_pending),
         'kind': pending.kind,
         'kind_display': pending.get_kind_display(),
         'comment': pending.comment,
@@ -2219,6 +2255,7 @@ def _api_site_pending_files_impl(request):
             'kind_display': pending.get_kind_display(),
             'comment': pending.comment,
             'preview_url': _pending_preview_url(pending),
+            'preview_pending': bool(pending.preview_pending),
             'created_at': timezone.localtime(pending.created_at).strftime('%d.%m.%Y %H:%M'),
         })
 
@@ -2458,6 +2495,12 @@ def api_client_files(request):
                     make_download_token(file_obj.id),
                 )
 
+                preview_status_path = '%s/web-orders/files/%d/preview-status/?token=%s' % (
+                    getattr(settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru'),
+                    file_obj.id,
+                    make_download_token(file_obj.id),
+                )
+
                 files_data.append({
                     'id': file_obj.id,
                     'name': file_obj.display_name,
@@ -2467,6 +2510,8 @@ def api_client_files(request):
                     'comment': file_obj.comment,
                     'download_url': download_path,
                     'preview_url': _item_preview_url(file_obj),
+                    'preview_pending': bool(file_obj.preview_pending),
+                    'preview_status_url': preview_status_path,
                     'kind': file_obj.get_kind_display(),
                     'created_at': timezone.localtime(file_obj.created_at).strftime('%d.%m.%Y %H:%M'),
                     'comments': [
@@ -2831,6 +2876,9 @@ def _api_site_order_upload_impl(request):
         file_obj.size = uploaded.size
         file_obj.content_type = getattr(uploaded, 'content_type', '') or ''
         file_obj.file = uploaded
+        # Превью построит отдельный фоновый обработчик.
+        file_obj.preview_pending = True
+        file_obj.preview_attempts = 0
 
     # Если заявка уже сконвертирована — привязываем к тому же
     # изделию/товару, что и остальные файлы позиции, иначе правка
@@ -2852,7 +2900,6 @@ def _api_site_order_upload_impl(request):
         attach_file_to_order(file_obj)
 
     file_obj.save()
-    attach_preview_to_file(file_obj)
 
     # Правка от клиента — снова «на проверке», даже если макет был
     # утверждён: файл изменился, проверять заново.
@@ -2871,10 +2918,14 @@ def _api_site_order_upload_impl(request):
 
     from .upload_tokens import make_download_token
 
+    download_token = make_download_token(file_obj.id)
+    base_url = getattr(settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru')
+
     download_path = '%s/web-orders/files/%d/download/?token=%s' % (
-        getattr(settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru'),
-        file_obj.id,
-        make_download_token(file_obj.id),
+        base_url, file_obj.id, download_token,
+    )
+    preview_status_path = '%s/web-orders/files/%d/preview-status/?token=%s' % (
+        base_url, file_obj.id, download_token,
     )
 
     return JsonResponse({
@@ -2885,6 +2936,8 @@ def _api_site_order_upload_impl(request):
         'comment': file_obj.comment,
         'download_url': download_path,
         'preview_url': _item_preview_url(file_obj),
+        'preview_pending': bool(file_obj.preview_pending),
+        'preview_status_url': preview_status_path,
     }, status=201)
 
 
