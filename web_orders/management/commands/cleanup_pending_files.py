@@ -11,6 +11,8 @@
     Удаляем записи старше N дней вместе с физическими файлами.
     Файлы, которые уже прикрепились к заявке, живут в другой таблице
     (WebOrderItemFile) — их эта команда не трогает.
+    Также удаляем старые сессии чанковой загрузки вместе с их кусками
+    (web_order_uploads/sessions/<uuid>/).
 
 ЗАПУСК:
     python manage.py cleanup_pending_files             # по умолчанию 3 дня
@@ -26,7 +28,8 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from web_orders.models import WebOrderPendingFile
+from web_orders.models import WebOrderPendingFile, WebOrderUploadSession
+from web_orders.upload_chunks import delete_session_chunks
 
 
 class Command(BaseCommand):
@@ -56,15 +59,21 @@ class Command(BaseCommand):
         total = stale.count()
         total_bytes = sum(p.size or 0 for p in stale)
 
-        if total == 0:
+        # Незавершённые/завершённые сессии чанковой загрузки старее срока
+        # тоже убираем: иначе куски и записи сессий копятся на диске.
+        stale_sessions = WebOrderUploadSession.objects.filter(created_at__lt=cutoff)
+        session_total = stale_sessions.count()
+
+        if total == 0 and session_total == 0:
             self.stdout.write(
-                f'Промежуточных файлов старше {days} дн. нет — убирать нечего'
+                f'Промежуточных файлов и сессий загрузки старше {days} дн. нет — убирать нечего'
             )
             return
 
         if dry_run:
             self.stdout.write(
                 f'[dry-run] Будет удалено записей: {total}, '
+                f'сессий загрузки: {session_total}, '
                 f'объём: {total_bytes / (1024 * 1024):.1f} МБ'
             )
             return
@@ -88,9 +97,16 @@ class Command(BaseCommand):
             pending.delete()
             removed += 1
 
+        removed_sessions = 0
+        for session in stale_sessions:
+            delete_session_chunks(session.id)
+            session.delete()
+            removed_sessions += 1
+
         self.stdout.write(
             self.style.SUCCESS(
                 f'Удалено записей: {removed}, '
+                f'сессий загрузки: {removed_sessions}, '
                 f'освобождено: {total_bytes / (1024 * 1024):.1f} МБ'
             )
         )

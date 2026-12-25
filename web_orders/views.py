@@ -4,6 +4,9 @@
 """
 import hmac
 import json
+import logging
+import os
+import uuid
 from decimal import Decimal, InvalidOperation
 
 from asgiref.sync import async_to_sync
@@ -29,6 +32,8 @@ from .models import (
 )
 from .services import convert_web_order_to_order, get_site_status_payload
 from sroki.services import compute_terms
+
+logger = logging.getLogger(__name__)
 
 
 def _preview_base_url():
@@ -59,6 +64,22 @@ def _pending_preview_url(pending):
     return '%s/web-orders/files/pending/%d/preview/?token=%s' % (
         _preview_base_url(), pending.id, token,
     )
+
+
+def _pending_file_payload(pending):
+    """Ответ по pending-файлу: одинаковый для старой и чанковой загрузки."""
+    return {
+        'success': True,
+        'id': pending.id,
+        'display_name': pending.display_name,
+        'display_size': pending.display_size,
+        'preview_url': _pending_preview_url(pending),
+        'preview_pending': bool(pending.preview_pending),
+        'kind': pending.kind,
+        'kind_display': pending.get_kind_display(),
+        'comment': pending.comment,
+        'line_uid': pending.line_uid,
+    }
 
 
 def _to_decimal(value):
@@ -2094,6 +2115,20 @@ def _beauty_cors(request, response):
     return response
 
 
+def _beauty_post_handler(request, impl):
+    """OPTIONS/POST-обёртка для новых CORS-эндпоинтов загрузки."""
+    if request.method == 'OPTIONS':
+        return _beauty_cors(request, HttpResponse(status=204))
+
+    if request.method != 'POST':
+        return _beauty_cors(request, JsonResponse({
+            'success': False,
+            'error': 'Метод не поддерживается',
+        }, status=405))
+
+    return _beauty_cors(request, impl(request))
+
+
 @csrf_exempt
 @require_POST
 def _api_site_upload_file_impl(request):
@@ -2187,18 +2222,7 @@ def _api_site_upload_file_impl(request):
 
     pending.save()
 
-    return JsonResponse({
-        'success': True,
-        'id': pending.id,
-        'display_name': pending.display_name,
-        'display_size': pending.display_size,
-        'preview_url': _pending_preview_url(pending),
-        'preview_pending': bool(pending.preview_pending),
-        'kind': pending.kind,
-        'kind_display': pending.get_kind_display(),
-        'comment': pending.comment,
-        'line_uid': pending.line_uid,
-    }, status=201)
+    return JsonResponse(_pending_file_payload(pending), status=201)
 
 @csrf_exempt
 def api_site_upload_file(request):
@@ -2216,6 +2240,420 @@ def api_site_upload_file(request):
         }, status=405))
 
     return _beauty_cors(request, _api_site_upload_file_impl(request))
+
+
+# ============================================================================
+# ЧАНКОВАЯ ЗАГРУЗКА БОЛЬШИХ ФАЙЛОВ (с докачкой)
+# ============================================================================
+
+def _site_upload_token_payload(request):
+    from .upload_tokens import parse_upload_token
+
+    return parse_upload_token(request.headers.get('X-Upload-Token', ''))
+
+
+def _api_site_upload_init_impl(request):
+    """
+    POST /web-orders/api/site/upload/init/
+
+    Создаёт сессию чанковой загрузки. Файл в этом запросе не передаётся:
+    только имя, размер и метаданные. Возвращает upload_id, размер куска
+    и количество кусков. Сам pending-файл появится только после complete.
+    """
+    from .models import WebOrderItemFile, WebOrderUploadSession
+    from .upload_chunks import count_chunks, get_chunk_size
+
+    payload = _site_upload_token_payload(request)
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    raw_name = (request.POST.get('filename') or '').strip().replace('\\', '/')
+    original_name = os.path.basename(raw_name)
+
+    if not original_name:
+        return JsonResponse({
+            'success': False,
+            'error': 'Не указано имя файла',
+        }, status=400)
+
+    ext = os.path.splitext(original_name)[1].lower()
+    allowed_ext = getattr(settings, 'WEB_ORDER_ALLOWED_FILE_EXTENSIONS', [])
+    if allowed_ext and ext not in allowed_ext:
+        return JsonResponse({
+            'success': False,
+            'error': 'Недопустимый тип файла: %s' % ext,
+        }, status=400)
+
+    try:
+        size = int(request.POST.get('size', ''))
+    except (TypeError, ValueError):
+        size = 0
+
+    if size <= 0:
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный размер файла',
+        }, status=400)
+
+    max_size = getattr(settings, 'WEB_ORDER_MAX_FILE_SIZE', 512 * 1024 * 1024)
+    if size > max_size:
+        return JsonResponse({
+            'success': False,
+            'error': 'Файл больше %s МБ' % (max_size // (1024 * 1024)),
+        }, status=413)
+
+    if len(original_name) > 255:
+        if ext and len(ext) < 255:
+            original_name = original_name[:255 - len(ext)] + ext
+        else:
+            original_name = original_name[:255]
+
+    kind = request.POST.get('kind') or WebOrderItemFile.KIND_LAYOUT
+    valid_kinds = [k for k, _ in WebOrderItemFile.KIND_CHOICES]
+    if kind not in valid_kinds:
+        kind = WebOrderItemFile.KIND_LAYOUT
+
+    chunk_size = get_chunk_size()
+    total_chunks = count_chunks(size, chunk_size)
+
+    if total_chunks <= 0:
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный размер файла',
+        }, status=400)
+
+    session = WebOrderUploadSession.objects.create(
+        cart_token=payload['cart_token'],
+        line_uid=(request.POST.get('line_uid') or '').strip()[:64],
+        comment=(request.POST.get('comment') or '').strip(),
+        kind=kind,
+        original_name=original_name,
+        size=size,
+        content_type=(request.POST.get('content_type') or '').strip()[:100],
+        chunk_size=chunk_size,
+        total_chunks=total_chunks,
+    )
+
+    return JsonResponse({
+        'success': True,
+        'upload_id': str(session.id),
+        'chunk_size': session.chunk_size,
+        'total_chunks': session.total_chunks,
+        'status': session.status,
+        'received_chunks': [],
+    }, status=201)
+
+
+def _api_site_upload_chunk_impl(request):
+    """
+    POST /web-orders/api/site/upload/chunk/
+
+    Принимает один кусок. Повторный кусок с тем же индексом перезаписывает
+    предыдущий — это делает ретраи безопасными. Размер куска проверяется
+    на сервере, чтобы нельзя было прислать произвольный файл.
+    """
+    from .models import WebOrderUploadSession
+    from .upload_chunks import expected_chunk_size, received_chunks, store_chunk
+
+    payload = _site_upload_token_payload(request)
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    upload_id = (request.POST.get('upload_id') or '').strip()
+    try:
+        upload_uuid = uuid.UUID(upload_id)
+    except (TypeError, ValueError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный upload_id',
+        }, status=400)
+
+    try:
+        index = int(request.POST.get('index', ''))
+    except (TypeError, ValueError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный номер куска',
+        }, status=400)
+
+    uploaded = request.FILES.get('chunk')
+    if uploaded is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Не передан кусок файла',
+        }, status=400)
+
+    session = WebOrderUploadSession.objects.filter(
+        pk=upload_uuid,
+        cart_token=payload['cart_token'],
+    ).first()
+    if session is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Сессия загрузки не найдена',
+        }, status=404)
+
+    if session.status != WebOrderUploadSession.STATUS_UPLOADING:
+        return JsonResponse({
+            'success': False,
+            'error': 'Загрузка уже завершена или прервана',
+        }, status=409)
+
+    if index < 0 or index >= session.total_chunks:
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный номер куска',
+        }, status=400)
+
+    expected = expected_chunk_size(
+        session.size, session.chunk_size, index, session.total_chunks,
+    )
+    if uploaded.size != expected:
+        return JsonResponse({
+            'success': False,
+            'error': 'Неверный размер куска: получено %s, ожидалось %s' % (
+                uploaded.size, expected,
+            ),
+        }, status=400)
+
+    try:
+        store_chunk(session.id, index, uploaded, expected)
+    except ValueError as exc:
+        return JsonResponse({
+            'success': False,
+            'error': str(exc),
+        }, status=400)
+    except OSError:
+        logger.exception('Ошибка сохранения куска upload_id=%s index=%s', session.id, index)
+        return JsonResponse({
+            'success': False,
+            'error': 'Не удалось сохранить кусок на сервере',
+        }, status=500)
+
+    return JsonResponse({
+        'success': True,
+        'upload_id': str(session.id),
+        'index': index,
+        'chunk_size': session.chunk_size,
+        'total_chunks': session.total_chunks,
+        'received_chunks': received_chunks(session.id, session.total_chunks),
+    })
+
+
+def _api_site_upload_status_impl(request):
+    """POST /web-orders/api/site/upload/status/ — что уже принято."""
+    from .models import WebOrderUploadSession
+    from .upload_chunks import received_chunks
+
+    payload = _site_upload_token_payload(request)
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    upload_id = (request.POST.get('upload_id') or '').strip()
+    try:
+        upload_uuid = uuid.UUID(upload_id)
+    except (TypeError, ValueError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный upload_id',
+        }, status=400)
+
+    session = WebOrderUploadSession.objects.filter(
+        pk=upload_uuid,
+        cart_token=payload['cart_token'],
+    ).first()
+    if session is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Сессия загрузки не найдена',
+        }, status=404)
+
+    received = []
+    if session.status == WebOrderUploadSession.STATUS_UPLOADING:
+        received = received_chunks(session.id, session.total_chunks)
+
+    pending_payload = None
+    if session.pending is not None:
+        pending_payload = _pending_file_payload(session.pending)
+
+    return JsonResponse({
+        'success': True,
+        'upload_id': str(session.id),
+        'status': session.status,
+        'chunk_size': session.chunk_size,
+        'total_chunks': session.total_chunks,
+        'received_chunks': received,
+        'original_name': session.original_name,
+        'size': session.size,
+        'pending': pending_payload,
+    })
+
+
+def _api_site_upload_complete_impl(request):
+    """
+    POST /web-orders/api/site/upload/complete/
+
+    Проверяет наличие всех кусков, собирает файл, создаёт обычный
+    WebOrderPendingFile и ставит превью в очередь. Повторный complete
+    возвращает уже созданный pending-файл, а не создаёт дубль.
+    """
+    from django.core.files import File
+
+    from .models import WebOrderPendingFile, WebOrderUploadSession
+    from .upload_chunks import (
+        assemble_chunks,
+        delete_session_chunks,
+        received_chunks,
+    )
+
+    payload = _site_upload_token_payload(request)
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    upload_id = (request.POST.get('upload_id') or '').strip()
+    try:
+        upload_uuid = uuid.UUID(upload_id)
+    except (TypeError, ValueError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный upload_id',
+        }, status=400)
+
+    with transaction.atomic():
+        session = (
+            WebOrderUploadSession.objects
+            .select_for_update()
+            .filter(pk=upload_uuid, cart_token=payload['cart_token'])
+            .first()
+        )
+        if session is None:
+            return JsonResponse({
+                'success': False,
+                'error': 'Сессия загрузки не найдена',
+            }, status=404)
+
+        if session.status == WebOrderUploadSession.STATUS_COMPLETED:
+            if session.pending is not None:
+                return JsonResponse(_pending_file_payload(session.pending), status=200)
+            return JsonResponse({
+                'success': False,
+                'error': 'Загрузка завершена, но файл уже удалён',
+            }, status=409)
+
+        if session.status != WebOrderUploadSession.STATUS_UPLOADING:
+            return JsonResponse({
+                'success': False,
+                'error': 'Загрузка прервана',
+            }, status=409)
+
+        received = set(received_chunks(session.id, session.total_chunks))
+        missing = [
+            index for index in range(session.total_chunks)
+            if index not in received
+        ]
+        if missing:
+            return JsonResponse({
+                'success': False,
+                'error': 'Не все куски загружены',
+                'missing_chunks': missing,
+            }, status=409)
+
+        try:
+            assembled = assemble_chunks(
+                session.id, session.total_chunks, session.size,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            return JsonResponse({
+                'success': False,
+                'error': str(exc),
+            }, status=409)
+        except OSError:
+            return JsonResponse({
+                'success': False,
+                'error': 'Не удалось собрать файл на сервере',
+            }, status=500)
+
+        pending = WebOrderPendingFile(
+            cart_token=session.cart_token,
+            line_uid=session.line_uid,
+            comment=session.comment,
+            kind=session.kind,
+            original_name=session.original_name,
+            size=session.size,
+            content_type=session.content_type,
+            preview_pending=True,
+            preview_attempts=0,
+        )
+
+        try:
+            with open(assembled, 'rb') as source:
+                pending.file.save(session.original_name, File(source), save=False)
+            pending.save()
+        except Exception:
+            logger.exception(
+                'Не удалось сохранить собранный файл upload_id=%s',
+                session.id,
+            )
+            try:
+                if pending.file:
+                    pending.file.delete(save=False)
+            except (OSError, ValueError):
+                pass
+            try:
+                assembled.unlink()
+            except OSError:
+                pass
+            return JsonResponse({
+                'success': False,
+                'error': 'Не удалось сохранить собранный файл',
+            }, status=500)
+
+        session.status = WebOrderUploadSession.STATUS_COMPLETED
+        session.pending = pending
+        session.completed_at = timezone.now()
+        session.save(update_fields=[
+            'status', 'pending', 'completed_at', 'updated_at',
+        ])
+
+        transaction.on_commit(
+            lambda: delete_session_chunks(session.id)
+        )
+
+        result = _pending_file_payload(pending)
+
+    return JsonResponse(result, status=201)
+
+
+@csrf_exempt
+def api_site_upload_init(request):
+    return _beauty_post_handler(request, _api_site_upload_init_impl)
+
+
+@csrf_exempt
+def api_site_upload_chunk(request):
+    return _beauty_post_handler(request, _api_site_upload_chunk_impl)
+
+
+@csrf_exempt
+def api_site_upload_status(request):
+    return _beauty_post_handler(request, _api_site_upload_status_impl)
+
+
+@csrf_exempt
+def api_site_upload_complete(request):
+    return _beauty_post_handler(request, _api_site_upload_complete_impl)
 
 
 # ============================================================================

@@ -231,6 +231,28 @@ urlpatterns = [
         name='api_site_upload_file',
     ),
 
+    # Чанковая загрузка больших файлов с докачкой.
+    path(
+        'api/site/upload/init/',
+        views.api_site_upload_init,
+        name='api_site_upload_init',
+    ),
+    path(
+        'api/site/upload/chunk/',
+        views.api_site_upload_chunk,
+        name='api_site_upload_chunk',
+    ),
+    path(
+        'api/site/upload/status/',
+        views.api_site_upload_status,
+        name='api_site_upload_status',
+    ),
+    path(
+        'api/site/upload/complete/',
+        views.api_site_upload_complete,
+        name='api_site_upload_complete',
+    ),
+
     # POST /web-orders/api/site/pending-files/
     # Список уже загруженных файлов корзины для восстановления /order.
     path(

@@ -10,6 +10,7 @@ WebOrder      — входящая заявка (контактные данны
 WebOrderItem  — позиция заявки (товар из корзины Moguta).
 ВСЕ ЗАЯВКИ — МЯГКОЕ УДАЛЕНИЕ (is_deleted), как в orders.
 """
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
@@ -1166,8 +1167,113 @@ class WebOrderPendingFile(models.Model):
                 return 0
         return 0
 
-# ============================================================================
-# ВЫДАЧА НОМЕРОВ ЗАКАЗОВ ДЛЯ САЙТА
+
+class WebOrderUploadSession(models.Model):
+    """
+    Сессия чанковой загрузки макета до создания WebOrderPendingFile.
+
+    Нужна для докачки: браузер запоминает upload_id, а сервер по нему
+    знает, какие куски уже приняты. Только после complete создаётся
+    обычный pending-файл, поэтому остальная логика (очередь превью,
+    привязка к заказу, удаление) не меняется.
+    """
+
+    STATUS_UPLOADING = 'uploading'
+    STATUS_COMPLETED = 'completed'
+    STATUS_ABORTED = 'aborted'
+
+    STATUS_CHOICES = [
+        (STATUS_UPLOADING, 'Загружается'),
+        (STATUS_COMPLETED, 'Завершена'),
+        (STATUS_ABORTED, 'Прервана'),
+    ]
+
+    id = models.UUIDField(
+        verbose_name='ID сессии загрузки',
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    cart_token = models.CharField(
+        verbose_name='Токен корзины',
+        max_length=64,
+        db_index=True,
+    )
+    line_uid = models.CharField(
+        verbose_name='Ключ строки корзины',
+        max_length=64,
+        blank=True,
+        default='',
+        db_index=True,
+    )
+    comment = models.TextField(
+        verbose_name='Комментарий клиента',
+        blank=True,
+        default='',
+    )
+    kind = models.CharField(
+        verbose_name='Тип файла',
+        max_length=20,
+        choices=WebOrderItemFile.KIND_CHOICES,
+        default=WebOrderItemFile.KIND_LAYOUT,
+    )
+    original_name = models.CharField(
+        verbose_name='Исходное имя файла',
+        max_length=255,
+    )
+    size = models.PositiveBigIntegerField(
+        verbose_name='Размер, байт',
+    )
+    content_type = models.CharField(
+        verbose_name='MIME-тип',
+        max_length=100,
+        blank=True,
+        default='',
+    )
+    chunk_size = models.PositiveIntegerField(
+        verbose_name='Размер куска, байт',
+    )
+    total_chunks = models.PositiveIntegerField(
+        verbose_name='Количество кусков',
+    )
+    status = models.CharField(
+        verbose_name='Статус',
+        max_length=16,
+        choices=STATUS_CHOICES,
+        default=STATUS_UPLOADING,
+        db_index=True,
+    )
+    pending = models.ForeignKey(
+        WebOrderPendingFile,
+        verbose_name='Собранный pending-файл',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='upload_sessions',
+    )
+    created_at = models.DateTimeField(
+        verbose_name='Начата',
+        auto_now_add=True,
+        db_index=True,
+    )
+    updated_at = models.DateTimeField(
+        verbose_name='Обновлена',
+        auto_now=True,
+    )
+    completed_at = models.DateTimeField(
+        verbose_name='Завершена',
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = 'Сессия чанковой загрузки'
+        verbose_name_plural = 'Сессии чанковой загрузки'
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f'{self.original_name} — сессия {self.id}'
+
 # ============================================================================
 # ЗАЧЕМ ОТДЕЛЬНАЯ ТАБЛИЦА, А НЕ ПОЛЕ У ЗАЯВКИ:
 # сайт просит номер ДО создания заказа, то есть заявки в этот момент
