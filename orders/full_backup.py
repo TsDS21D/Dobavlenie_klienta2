@@ -5,8 +5,9 @@
 Копия — это ZIP:
     db.dump        — pg_dump в custom-формате (вся база: id, последовательности,
                      индексы, M2M, права);
-    manifest.json  — манифест: по каждой таблице число строк и max(id),
-                     по каждому файлу media — размер и sha256;
+    manifest.json  — манифест: по каждой таблице число строк и max(id)
+                     для целочисленных ключей, по каждому файлу media —
+                     размер и sha256;
     media/...      — файлы (если включены).
 
 Временные файлы живут в backups_tmp/ и удаляются автоматически:
@@ -112,7 +113,16 @@ def dump_database(dump_path):
 
 
 def table_stats():
-    """По каждой таблице: число строк и максимальный id (если колонка есть)."""
+    """
+    По каждой таблице: число строк и максимальный id.
+
+    max(id) имеет смысл только для целочисленного первичного ключа.
+    У таблиц с UUID-ключом (например, сессии чанковой загрузки)
+    PostgreSQL не умеет max(uuid): для них max_id = None, а число
+    строк всё равно попадает в манифест и проверяется при восстановлении.
+    """
+    # PostgreSQL OID целочисленных типов: int8, int2, int4.
+    integer_type_codes = {20, 21, 23}
     stats = []
     with connection.cursor() as cursor:
         for table in connection.introspection.table_names(cursor):
@@ -120,9 +130,14 @@ def table_stats():
             cursor.execute('SELECT count(*) FROM %s' % quoted)
             rows = cursor.fetchone()[0]
 
-            columns = {c.name for c in connection.introspection.get_table_description(cursor, table)}
+            description = connection.introspection.get_table_description(cursor, table)
+            columns = {c.name for c in description}
+            id_column = next((c for c in description if c.name == 'id'), None)
             max_id = None
-            if 'id' in columns:
+            if (
+                id_column is not None
+                and id_column.type_code in integer_type_codes
+            ):
                 cursor.execute('SELECT max(id) FROM %s' % quoted)
                 max_id = cursor.fetchone()[0]
 
