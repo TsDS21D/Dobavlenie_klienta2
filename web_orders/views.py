@@ -2392,6 +2392,7 @@ def _api_site_upload_chunk_impl(request):
     session = WebOrderUploadSession.objects.filter(
         pk=upload_uuid,
         cart_token=payload['cart_token'],
+        purpose=WebOrderUploadSession.PURPOSE_PENDING,
     ).first()
     if session is None:
         return JsonResponse({
@@ -2470,6 +2471,7 @@ def _api_site_upload_status_impl(request):
     session = WebOrderUploadSession.objects.filter(
         pk=upload_uuid,
         cart_token=payload['cart_token'],
+        purpose=WebOrderUploadSession.PURPOSE_PENDING,
     ).first()
     if session is None:
         return JsonResponse({
@@ -2535,7 +2537,11 @@ def _api_site_upload_complete_impl(request):
         session = (
             WebOrderUploadSession.objects
             .select_for_update()
-            .filter(pk=upload_uuid, cart_token=payload['cart_token'])
+            .filter(
+                pk=upload_uuid,
+                cart_token=payload['cart_token'],
+                purpose=WebOrderUploadSession.PURPOSE_PENDING,
+            )
             .first()
         )
         if session is None:
@@ -2971,7 +2977,8 @@ def api_client_files(request):
             # Токен на загрузку правки именно к этой позиции.
             # Отдаём сразу вместе с файлами: иначе ЛК пришлось бы делать
             # отдельный HTTP-запрос на каждую позицию каждого заказа.
-            # Живёт 1 час — клиент успевает открыть ЛК и приложить файл.
+            # 24 часа — как у загрузки из корзины: успевает докачка
+            # после перезагрузки страницы.
             from .upload_tokens import make_order_upload_token
 
             try:
@@ -3226,6 +3233,78 @@ def api_site_order_upload_token(request):
 # ЗАГРУЗКА ПРАВКИ МАКЕТА К ЗАКАЗУ (из ЛК клиента)
 # ============================================================================
 
+def _order_file_payload(file_obj):
+    """Ответ по файлу, загруженному в ЛК: одинаковый для старой и чанковой загрузки."""
+    from .upload_tokens import make_download_token
+
+    download_token = make_download_token(file_obj.id)
+    base_url = getattr(settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru')
+
+    download_path = '%s/web-orders/files/%d/download/?token=%s' % (
+        base_url, file_obj.id, download_token,
+    )
+    preview_status_path = '%s/web-orders/files/%d/preview-status/?token=%s' % (
+        base_url, file_obj.id, download_token,
+    )
+
+    return {
+        'success': True,
+        'id': file_obj.id,
+        'name': file_obj.display_name,
+        'size': file_obj.display_size,
+        'comment': file_obj.comment,
+        'download_url': download_path,
+        'preview_url': _item_preview_url(file_obj),
+        'preview_pending': bool(file_obj.preview_pending),
+        'preview_status_url': preview_status_path,
+    }
+
+
+def _finish_client_order_file(order, item, file_obj, request):
+    """
+    Общая часть старой и чанковой загрузки правки в ЛК:
+    привязка к изделию/товару, сохранение, статус «на проверке»,
+    уведомление открытых вкладок /web-orders/ и ответ клиенту.
+    """
+    # Если заявка уже сконвертирована — привязываем к тому же
+    # изделию/товару, что и остальные файлы позиции, иначе правка
+    # не появится в карточке заказа.
+    sibling_file = (
+        item.files.exclude(order_product__isnull=True).first()
+        or item.files.exclude(order_tovar__isnull=True).first()
+    )
+
+    if sibling_file is not None:
+        file_obj.order_product = sibling_file.order_product
+        file_obj.order_tovar = sibling_file.order_tovar
+
+    # Наследовать нечего — значит файлов у позиции ещё не было (макет
+    # приложен впервые уже после конвертации). Ищем изделие/товар по коду.
+    if file_obj.order_product is None and file_obj.order_tovar is None:
+        from .services import attach_file_to_order
+
+        attach_file_to_order(file_obj)
+
+    file_obj.save()
+
+    # Правка от клиента — снова «на проверке», даже если макет был
+    # утверждён: файл изменился, проверять заново.
+    item.mark_layout_checking()
+    # Сообщаем всем открытым вкладкам /web-orders/, что клиент приложил
+    # правку. Менеджер узнаёт об этом сразу, а не когда сам откроет заявку.
+    _send_web_order_event(
+        'file_added',
+        order,
+        request,
+        {
+            'item_id': item.id,
+            'file_name': file_obj.display_name,
+        },
+    )
+
+    return _order_file_payload(file_obj)
+
+
 @csrf_exempt
 def _api_site_order_upload_impl(request):
     """
@@ -3318,65 +3397,8 @@ def _api_site_order_upload_impl(request):
         file_obj.preview_pending = True
         file_obj.preview_attempts = 0
 
-    # Если заявка уже сконвертирована — привязываем к тому же
-    # изделию/товару, что и остальные файлы позиции, иначе правка
-    # не появится в карточке заказа.
-    sibling_file = (
-        item.files.exclude(order_product__isnull=True).first()
-        or item.files.exclude(order_tovar__isnull=True).first()
-    )
-
-    if sibling_file is not None:
-        file_obj.order_product = sibling_file.order_product
-        file_obj.order_tovar = sibling_file.order_tovar
-
-    # Наследовать нечего — значит файлов у позиции ещё не было (макет
-    # приложен впервые уже после конвертации). Ищем изделие/товар по коду.
-    if file_obj.order_product is None and file_obj.order_tovar is None:
-        from .services import attach_file_to_order
-
-        attach_file_to_order(file_obj)
-
-    file_obj.save()
-
-    # Правка от клиента — снова «на проверке», даже если макет был
-    # утверждён: файл изменился, проверять заново.
-    item.mark_layout_checking()
-    # Сообщаем всем открытым вкладкам /web-orders/, что клиент приложил
-    # правку. Менеджер узнаёт об этом сразу, а не когда сам откроет заявку.
-    _send_web_order_event(
-        'file_added',
-        order,
-        request,
-        {
-            'item_id': item.id,
-            'file_name': file_obj.display_name,
-        },
-    )
-
-    from .upload_tokens import make_download_token
-
-    download_token = make_download_token(file_obj.id)
-    base_url = getattr(settings, 'WEB_ORDER_PUBLIC_BASE_URL', 'https://beauty-print.ru')
-
-    download_path = '%s/web-orders/files/%d/download/?token=%s' % (
-        base_url, file_obj.id, download_token,
-    )
-    preview_status_path = '%s/web-orders/files/%d/preview-status/?token=%s' % (
-        base_url, file_obj.id, download_token,
-    )
-
-    return JsonResponse({
-        'success': True,
-        'id': file_obj.id,
-        'name': file_obj.display_name,
-        'size': file_obj.display_size,
-        'comment': file_obj.comment,
-        'download_url': download_path,
-        'preview_url': _item_preview_url(file_obj),
-        'preview_pending': bool(file_obj.preview_pending),
-        'preview_status_url': preview_status_path,
-    }, status=201)
+    result = _finish_client_order_file(order, item, file_obj, request)
+    return JsonResponse(result, status=201)
 
 
 @csrf_exempt
@@ -3394,6 +3416,428 @@ def api_site_order_upload(request):
         }, status=405))
 
     return _beauty_cors(request, _api_site_order_upload_impl(request))
+
+
+# ============================================================================
+# ЧАНКОВАЯ ЗАГРУЗКА ПРАВКИ В ЛК (с докачкой)
+# ============================================================================
+
+def _order_upload_token_payload(request):
+    from .upload_tokens import parse_order_upload_token
+
+    return parse_order_upload_token(request.headers.get('X-Upload-Token', ''))
+
+
+def _order_upload_metadata(request):
+    """Проверяет имя, размер и расширение файла для загрузки в ЛК."""
+    raw_name = (request.POST.get('filename') or '').strip().replace('\\', '/')
+    original_name = os.path.basename(raw_name)
+
+    if not original_name:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Не указано имя файла',
+        }, status=400)
+
+    ext = os.path.splitext(original_name)[1].lower()
+    allowed_ext = getattr(settings, 'WEB_ORDER_ALLOWED_FILE_EXTENSIONS', [])
+    if allowed_ext and ext not in allowed_ext:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Недопустимый тип файла: %s' % ext,
+        }, status=400)
+
+    try:
+        size = int(request.POST.get('size', ''))
+    except (TypeError, ValueError):
+        size = 0
+
+    if size <= 0:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Некорректный размер файла',
+        }, status=400)
+
+    max_size = getattr(settings, 'WEB_ORDER_MAX_FILE_SIZE', 512 * 1024 * 1024)
+    if size > max_size:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Файл больше %s МБ' % (max_size // (1024 * 1024)),
+        }, status=413)
+
+    if len(original_name) > 255:
+        if ext and len(ext) < 255:
+            original_name = original_name[:255 - len(ext)] + ext
+        else:
+            original_name = original_name[:255]
+
+    return {
+        'original_name': original_name,
+        'size': size,
+        'comment': (request.POST.get('comment') or '').strip(),
+        'content_type': (request.POST.get('content_type') or '').strip()[:100],
+    }, None
+
+
+def _order_upload_session(request, upload_id, lock=False):
+    """Находит сессию ЛК по upload_id и проверяет привязку к позиции из токена."""
+    from .models import WebOrderUploadSession
+
+    payload = _order_upload_token_payload(request)
+    if payload is None:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    try:
+        upload_uuid = uuid.UUID(str(upload_id or '').strip())
+    except (TypeError, ValueError):
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Некорректный upload_id',
+        }, status=400)
+
+    queryset = WebOrderUploadSession.objects.filter(
+        pk=upload_uuid,
+        purpose=WebOrderUploadSession.PURPOSE_ORDER,
+        order_number=payload['on'],
+        order_item_id=int(payload['iid']),
+    )
+    if lock:
+        queryset = queryset.select_for_update()
+
+    session = queryset.first()
+    if session is None:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Сессия загрузки не найдена',
+        }, status=404)
+
+    return session, None
+
+
+def _api_site_order_upload_init_impl(request):
+    """POST /web-orders/api/site/order-upload/init/ — сессия загрузки в ЛК."""
+    from .models import WebOrder, WebOrderItemFile, WebOrderUploadSession
+    from .upload_chunks import count_chunks, get_chunk_size
+
+    payload = _order_upload_token_payload(request)
+    if payload is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Ссылка на загрузку недействительна или устарела',
+        }, status=403)
+
+    order = WebOrder.objects.filter(
+        moguta_order_number=payload['on'],
+        is_deleted=False,
+    ).first()
+    if order is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Заказ не найден',
+        }, status=404)
+
+    item = order.items.filter(pk=int(payload['iid'])).first()
+    if item is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Позиция не найдена',
+        }, status=404)
+
+    metadata, error_response = _order_upload_metadata(request)
+    if error_response is not None:
+        return error_response
+
+    chunk_size = get_chunk_size()
+    total_chunks = count_chunks(metadata['size'], chunk_size)
+    if total_chunks <= 0:
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный размер файла',
+        }, status=400)
+
+    session = WebOrderUploadSession.objects.create(
+        purpose=WebOrderUploadSession.PURPOSE_ORDER,
+        cart_token='',
+        line_uid='',
+        comment=metadata['comment'],
+        kind=WebOrderItemFile.KIND_LAYOUT,
+        original_name=metadata['original_name'],
+        size=metadata['size'],
+        content_type=metadata['content_type'],
+        chunk_size=chunk_size,
+        total_chunks=total_chunks,
+        order_number=payload['on'],
+        order_item=item,
+    )
+
+    return JsonResponse({
+        'success': True,
+        'upload_id': str(session.id),
+        'chunk_size': session.chunk_size,
+        'total_chunks': session.total_chunks,
+        'status': session.status,
+        'received_chunks': [],
+    }, status=201)
+
+
+def _api_site_order_upload_chunk_impl(request):
+    """POST /web-orders/api/site/order-upload/chunk/ — один кусок правки."""
+    from .upload_chunks import expected_chunk_size, received_chunks, store_chunk
+
+    session, error_response = _order_upload_session(
+        request, request.POST.get('upload_id'),
+    )
+    if error_response is not None:
+        return error_response
+
+    try:
+        index = int(request.POST.get('index', ''))
+    except (TypeError, ValueError):
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный номер куска',
+        }, status=400)
+
+    if session.status != session.STATUS_UPLOADING:
+        return JsonResponse({
+            'success': False,
+            'error': 'Загрузка уже завершена или прервана',
+        }, status=409)
+
+    if index < 0 or index >= session.total_chunks:
+        return JsonResponse({
+            'success': False,
+            'error': 'Некорректный номер куска',
+        }, status=400)
+
+    uploaded = request.FILES.get('chunk')
+    if uploaded is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Не передан кусок файла',
+        }, status=400)
+
+    expected = expected_chunk_size(
+        session.size, session.chunk_size, index, session.total_chunks,
+    )
+    if uploaded.size != expected:
+        return JsonResponse({
+            'success': False,
+            'error': 'Неверный размер куска: получено %s, ожидалось %s' % (
+                uploaded.size, expected,
+            ),
+        }, status=400)
+
+    try:
+        store_chunk(session.id, index, uploaded, expected)
+    except ValueError as exc:
+        return JsonResponse({
+            'success': False,
+            'error': str(exc),
+        }, status=400)
+    except OSError:
+        logger.exception(
+            'Ошибка сохранения куска ЛК upload_id=%s index=%s',
+            session.id, index,
+        )
+        return JsonResponse({
+            'success': False,
+            'error': 'Не удалось сохранить кусок на сервере',
+        }, status=500)
+
+    return JsonResponse({
+        'success': True,
+        'upload_id': str(session.id),
+        'index': index,
+        'chunk_size': session.chunk_size,
+        'total_chunks': session.total_chunks,
+        'received_chunks': received_chunks(session.id, session.total_chunks),
+    })
+
+
+def _api_site_order_upload_status_impl(request):
+    """POST /web-orders/api/site/order-upload/status/ — что уже принято."""
+    from .upload_chunks import received_chunks
+
+    session, error_response = _order_upload_session(
+        request, request.POST.get('upload_id'),
+    )
+    if error_response is not None:
+        return error_response
+
+    received = []
+    if session.status == session.STATUS_UPLOADING:
+        received = received_chunks(session.id, session.total_chunks)
+
+    order_file_payload = None
+    if session.order_file is not None:
+        order_file_payload = _order_file_payload(session.order_file)
+
+    return JsonResponse({
+        'success': True,
+        'upload_id': str(session.id),
+        'status': session.status,
+        'chunk_size': session.chunk_size,
+        'total_chunks': session.total_chunks,
+        'received_chunks': received,
+        'original_name': session.original_name,
+        'size': session.size,
+        'order_file': order_file_payload,
+    })
+
+
+@transaction.atomic
+def _api_site_order_upload_complete_impl(request):
+    """POST /web-orders/api/site/order-upload/complete/ — сборка и файл ЛК."""
+    from django.core.files import File
+
+    from .models import WebOrder, WebOrderItemFile
+    from .upload_chunks import (
+        assemble_chunks,
+        delete_session_chunks,
+        received_chunks,
+    )
+
+    session, error_response = _order_upload_session(
+        request, request.POST.get('upload_id'), lock=True,
+    )
+    if error_response is not None:
+        return error_response
+
+    if session.status == session.STATUS_COMPLETED:
+        if session.order_file is not None:
+            return JsonResponse(_order_file_payload(session.order_file), status=200)
+        return JsonResponse({
+            'success': False,
+            'error': 'Загрузка завершена, но файл уже удалён',
+        }, status=409)
+
+    if session.status != session.STATUS_UPLOADING:
+        return JsonResponse({
+            'success': False,
+            'error': 'Загрузка прервана',
+        }, status=409)
+
+    item = session.order_item
+    if item is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Позиция заказа уже удалена',
+        }, status=404)
+
+    order = WebOrder.objects.filter(
+        pk=item.web_order_id,
+        is_deleted=False,
+    ).first()
+    if order is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Заказ не найден',
+        }, status=404)
+
+    received = set(received_chunks(session.id, session.total_chunks))
+    missing = [
+        index for index in range(session.total_chunks)
+        if index not in received
+    ]
+    if missing:
+        return JsonResponse({
+            'success': False,
+            'error': 'Не все куски загружены',
+            'missing_chunks': missing,
+        }, status=409)
+
+    try:
+        assembled = assemble_chunks(
+            session.id, session.total_chunks, session.size,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        return JsonResponse({
+            'success': False,
+            'error': str(exc),
+        }, status=409)
+    except OSError:
+        return JsonResponse({
+            'success': False,
+            'error': 'Не удалось собрать файл на сервере',
+        }, status=500)
+
+    file_obj = WebOrderItemFile(
+        item=item,
+        kind=WebOrderItemFile.KIND_LAYOUT,
+        author_kind=WebOrderItemFile.AUTHOR_CLIENT,
+        is_client_visible=True,
+        comment=session.comment,
+        link_url='',
+        original_name=session.original_name,
+        size=session.size,
+        content_type=session.content_type,
+        preview_pending=True,
+        preview_attempts=0,
+    )
+
+    try:
+        with open(assembled, 'rb') as source:
+            file_obj.file.save(session.original_name, File(source), save=False)
+        result = _finish_client_order_file(order, item, file_obj, request)
+        session.status = session.STATUS_COMPLETED
+        session.order_file = file_obj
+        session.completed_at = timezone.now()
+        session.save(update_fields=[
+            'status', 'order_file', 'completed_at', 'updated_at',
+        ])
+        transaction.on_commit(
+            lambda: delete_session_chunks(session.id)
+        )
+    except Exception:
+        logger.exception(
+            'Не удалось завершить чанковую загрузку правки upload_id=%s',
+            session.id,
+        )
+        try:
+            if file_obj and file_obj.file:
+                file_obj.file.delete(save=False)
+        except (OSError, ValueError):
+            pass
+        try:
+            if file_obj.pk:
+                file_obj.delete()
+        except Exception:
+            pass
+        try:
+            assembled.unlink()
+        except OSError:
+            pass
+        return JsonResponse({
+            'success': False,
+            'error': 'Не удалось сохранить загруженный файл',
+        }, status=500)
+
+    return JsonResponse(result, status=201)
+
+
+@csrf_exempt
+def api_site_order_upload_init(request):
+    return _beauty_post_handler(request, _api_site_order_upload_init_impl)
+
+
+@csrf_exempt
+def api_site_order_upload_chunk(request):
+    return _beauty_post_handler(request, _api_site_order_upload_chunk_impl)
+
+
+@csrf_exempt
+def api_site_order_upload_status(request):
+    return _beauty_post_handler(request, _api_site_order_upload_status_impl)
+
+
+@csrf_exempt
+def api_site_order_upload_complete(request):
+    return _beauty_post_handler(request, _api_site_order_upload_complete_impl)
+
 
 # ============================================================================
 # СМЕНА СТАТУСА МАКЕТА У ПОЗИЦИИ (менеджер)

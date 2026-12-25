@@ -1170,13 +1170,24 @@ class WebOrderPendingFile(models.Model):
 
 class WebOrderUploadSession(models.Model):
     """
-    Сессия чанковой загрузки макета до создания WebOrderPendingFile.
+    Сессия чанковой загрузки макета.
+
+    Два назначения:
+      - pending (корзина /order): после complete создаётся
+        WebOrderPendingFile;
+      - order (личный кабинет): после complete создаётся
+        WebOrderItemFile для конкретной позиции заказа.
 
     Нужна для докачки: браузер запоминает upload_id, а сервер по нему
-    знает, какие куски уже приняты. Только после complete создаётся
-    обычный pending-файл, поэтому остальная логика (очередь превью,
-    привязка к заказу, удаление) не меняется.
+    знает, какие куски уже приняты.
     """
+
+    PURPOSE_PENDING = 'pending'
+    PURPOSE_ORDER = 'order'
+    PURPOSE_CHOICES = [
+        (PURPOSE_PENDING, 'Корзина /order'),
+        (PURPOSE_ORDER, 'Личный кабинет /personal'),
+    ]
 
     STATUS_UPLOADING = 'uploading'
     STATUS_COMPLETED = 'completed'
@@ -1193,6 +1204,13 @@ class WebOrderUploadSession(models.Model):
         primary_key=True,
         default=uuid.uuid4,
         editable=False,
+    )
+    purpose = models.CharField(
+        verbose_name='Назначение загрузки',
+        max_length=16,
+        choices=PURPOSE_CHOICES,
+        default=PURPOSE_PENDING,
+        db_index=True,
     )
     cart_token = models.CharField(
         verbose_name='Токен корзины',
@@ -1246,6 +1264,28 @@ class WebOrderUploadSession(models.Model):
     pending = models.ForeignKey(
         WebOrderPendingFile,
         verbose_name='Собранный pending-файл',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='upload_sessions',
+    )
+    order_number = models.CharField(
+        verbose_name='Номер заказа сайта',
+        max_length=50,
+        blank=True,
+        default='',
+    )
+    order_item = models.ForeignKey(
+        WebOrderItem,
+        verbose_name='Позиция заказа',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='upload_sessions',
+    )
+    order_file = models.ForeignKey(
+        WebOrderItemFile,
+        verbose_name='Созданный файл позиции',
         null=True,
         blank=True,
         on_delete=models.SET_NULL,

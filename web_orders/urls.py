@@ -37,6 +37,28 @@ urlpatterns = [
         name='api_site_order_upload',
     ),
 
+    # Чанковая загрузка правки в ЛК с докачкой.
+    path(
+        'api/site/order-upload/init/',
+        views.api_site_order_upload_init,
+        name='api_site_order_upload_init',
+    ),
+    path(
+        'api/site/order-upload/chunk/',
+        views.api_site_order_upload_chunk,
+        name='api_site_order_upload_chunk',
+    ),
+    path(
+        'api/site/order-upload/status/',
+        views.api_site_order_upload_status,
+        name='api_site_order_upload_status',
+    ),
+    path(
+        'api/site/order-upload/complete/',
+        views.api_site_order_upload_complete,
+        name='api_site_order_upload_complete',
+    ),
+
 
     # POST /web-orders/api/site/order-upload-token/
     # Токен на загрузку правки к позиции заказа из ЛК клиента.

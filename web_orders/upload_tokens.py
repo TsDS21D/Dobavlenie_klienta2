@@ -204,7 +204,7 @@ def make_order_upload_token(order_number, item_id, ttl_hours=None):
     Аргументы:
         order_number — номер заказа сайта (например, 'M-01074');
         item_id      — id позиции заявки в ИС (WebOrderItem.id);
-        ttl_hours    — срок жизни в часах (по умолчанию 1).
+        ttl_hours    — срок жизни в часах (по умолчанию из настроек, 24).
 
     Возвращает (token, expires_at).
     """
@@ -214,7 +214,9 @@ def make_order_upload_token(order_number, item_id, ttl_hours=None):
         raise ValueError('Не настроен WEB_ORDER_UPLOAD_SECRET (или BUKVA_SENDER_TOKEN)')
 
     if ttl_hours is None:
-        ttl_hours = 1
+        ttl_hours = getattr(
+            settings, 'WEB_ORDER_ORDER_UPLOAD_TOKEN_TTL_HOURS', 24,
+        )
 
     expires_at = int(_time.time()) + int(ttl_hours) * 3600
 
