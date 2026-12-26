@@ -437,6 +437,86 @@ def attach_file_to_order(file_obj):
 
 
 
+def _order_total_for_web_order(order):
+    """Сумма заказа так, как её видит сайт: товары/изделия + доставка."""
+    from decimal import Decimal
+
+    goods = Decimal('0.00')
+    for product in order.products.filter(is_deleted=False):
+        goods += product.total_price
+
+    delivery_tovar = None
+    for tovar in order.tovary.filter(is_deleted=False):
+        if tovar.name == 'Доставка':
+            if delivery_tovar is None:
+                delivery_tovar = tovar
+            continue
+        goods += tovar.total_price
+
+    delivery = Decimal('0.00')
+    if order.is_delivery and delivery_tovar is not None:
+        delivery = delivery_tovar.total_price
+
+    return (goods + delivery).quantize(Decimal('0.01')), delivery.quantize(Decimal('0.01'))
+
+
+def sync_web_order_total(web_order):
+    """
+    Пересчитывает итог заявки для карточки /web-orders/.
+
+    Для сконвертированной заявки берёт актуальные позиции заказа ИС, для
+    новой — позиции заявки и стоимость доставки. Нужно, чтобы итог в
+    карточке заявки не отставал от заказа и сайта после правок доставки.
+    """
+    from decimal import Decimal
+
+    if web_order is None:
+        return False
+
+    order = getattr(web_order, 'order', None)
+    update_fields = []
+
+    if order is not None:
+        total, delivery = _order_total_for_web_order(order)
+        if web_order.delivery_cost != delivery:
+            web_order.delivery_cost = delivery
+            update_fields.append('delivery_cost')
+    else:
+        goods = sum(
+            (item.total_price for item in web_order.items.all()),
+            Decimal('0.00'),
+        )
+        delivery = web_order.delivery_cost or Decimal('0.00')
+        total = (goods + delivery).quantize(Decimal('0.01'))
+
+    if web_order.total_summ != total:
+        web_order.total_summ = total
+        update_fields.append('total_summ')
+
+    if update_fields:
+        update_fields.append('updated_at')
+        web_order.save(update_fields=update_fields)
+        return True
+
+    return False
+
+
+def sync_order_totals_to_web_order(order):
+    web_order = getattr(order, 'web_order', None)
+    if web_order is None:
+        return False
+    return sync_web_order_total(web_order)
+
+
+def sync_order_totals_to_web_order_by_id(order_id):
+    if not order_id:
+        return False
+    order = Order.objects.filter(pk=order_id).first()
+    if order is None:
+        return False
+    return sync_order_totals_to_web_order(order)
+
+
 def apply_site_delivery_update(web_order, delivery_name='', delivery_cost=0, address='', phone='', confirmed=False):
     """
     Применяет к заявке и связанному заказу новые данные доставки с сайта.
@@ -482,6 +562,7 @@ def apply_site_delivery_update(web_order, delivery_name='', delivery_cost=0, add
     order = getattr(web_order, 'order', None)
 
     if order is None:
+        sync_web_order_total(web_order)
         return web_order, None
 
     order.is_delivery = bool(cost > 0)
@@ -524,6 +605,7 @@ def apply_site_delivery_update(web_order, delivery_name='', delivery_cost=0, add
         # Клиент отменил доставку — убираем позицию, иначе итог останется завышенным.
         delivery_tovar.delete()
 
+    sync_web_order_total(web_order)
     return web_order, order
 
 

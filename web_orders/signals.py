@@ -13,6 +13,10 @@ from baza_klientov.models import Client, ContactPerson, LegalEntity
 from orders.models import Order, OrderTovar, Product
 
 from .models import SiteOrderStatus, WebOrder, WebOrderItem
+from .services import (
+    sync_order_totals_to_web_order,
+    sync_order_totals_to_web_order_by_id,
+)
 from .site_sync import enqueue_order_sync, enqueue_order_sync_by_id
 
 
@@ -20,6 +24,7 @@ from .site_sync import enqueue_order_sync, enqueue_order_sync_by_id
 def order_changed(sender, instance, raw=False, **kwargs):
     if raw:
         return
+    sync_order_totals_to_web_order(instance)
     enqueue_order_sync(instance)
 
 
@@ -27,11 +32,13 @@ def order_changed(sender, instance, raw=False, **kwargs):
 def product_changed(sender, instance, raw=False, **kwargs):
     if raw:
         return
+    sync_order_totals_to_web_order_by_id(instance.order_id)
     enqueue_order_sync_by_id(instance.order_id)
 
 
 @receiver(post_delete, sender=Product, dispatch_uid='site_sync_product_delete')
 def product_deleted(sender, instance, **kwargs):
+    sync_order_totals_to_web_order_by_id(instance.order_id)
     enqueue_order_sync_by_id(instance.order_id)
 
 
@@ -39,11 +46,13 @@ def product_deleted(sender, instance, **kwargs):
 def tovar_changed(sender, instance, raw=False, **kwargs):
     if raw:
         return
+    sync_order_totals_to_web_order_by_id(instance.order_id)
     enqueue_order_sync_by_id(instance.order_id)
 
 
 @receiver(post_delete, sender=OrderTovar, dispatch_uid='site_sync_tovar_delete')
 def tovar_deleted(sender, instance, **kwargs):
+    sync_order_totals_to_web_order_by_id(instance.order_id)
     enqueue_order_sync_by_id(instance.order_id)
 
 
