@@ -1424,6 +1424,17 @@ def api_site_update_delivery(request):
             'message': 'Заявка с таким заказом сайта не найдена',
         }, status=404)
 
+    # После оплаты клиент не может менять доставку самостоятельно:
+    # это меняет сумму оплаченного заказа. Менеджер в ИС по-прежнему
+    # может внести изменение вручную.
+    linked_order = getattr(web_order, 'order', None)
+    if linked_order is not None and linked_order.is_paid:
+        return JsonResponse({
+            'success': False,
+            'error': 'order_paid',
+            'message': 'Заказ оплачен — изменение доставки клиентом запрещено',
+        }, status=409)
+
     # ===== Применяем =====
     from .services import apply_site_delivery_update
 

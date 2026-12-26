@@ -889,6 +889,7 @@ SITE_STATUS_LABELS = {
 # Подписи оплаты — для ЛК сайта.
 SITE_PAY_LABELS = {
     'paid': 'Оплачен',
+    'awaiting_payment': 'Ожидает оплату',
     'unpaid': 'Не оплачен',
 }
 
@@ -1183,7 +1184,7 @@ def get_site_status_payload(web_order):
         {
             'status': 'in_work',          # код статуса производства
             'status_label': 'В работе',   # готовая подпись для ЛК
-            'pay': 'unpaid',              # код оплаты
+            'pay': 'unpaid',              # paid / awaiting_payment / unpaid
             'pay_label': 'Не оплачен',
             'layout': 'checked',          # код статуса макета
             'layout_label': 'Проверен',
@@ -1196,8 +1197,9 @@ def get_site_status_payload(web_order):
             'company_name': 'ООО ...',    # название организации
         }
 
-    Оплата берётся из orders.Order.is_paid; если заказа ещё нет —
-    считаем «Не оплачен».
+    Оплата: факт оплаты берётся из orders.Order.is_paid. Если заказ не
+    оплачен, но в SiteOrderStatus уже есть ссылка на оплату или счёт,
+    статус — «Ожидает оплату». Иначе — «Не оплачен».
 
     ЗАЧЕМ customer_type И requisites:
     На сайте личный кабинет показывает модалку смены способа оплаты и
@@ -1214,9 +1216,6 @@ def get_site_status_payload(web_order):
     order = _get_linked_order(web_order)
 
     status_code = get_site_status_code(web_order)
-
-    # Оплата: единственный источник — флаг заказа.
-    pay_code = 'paid' if (order and order.is_paid) else 'unpaid'
 
     # Макет, ссылка и счёт живут в SiteOrderStatus.
     # Записи может не быть (например, заявка пришла до появления этой
@@ -1239,6 +1238,17 @@ def get_site_status_payload(web_order):
     else:
         pay_link = ''
         invoice_url = ''
+
+    # Оплата: факт оплаты — из заказа, а выданная ссылка или счёт
+    # означают, что оплата ожидается. Факт оплаты всегда приоритетнее.
+    if order and order.is_paid:
+        pay_code = 'paid'
+    elif site_status is not None and (
+        (site_status.pay_link or '').strip() or site_status.invoice_file
+    ):
+        pay_code = 'awaiting_payment'
+    else:
+        pay_code = 'unpaid'
 
     # Статус макета считаем по ПОЗИЦИЯМ: у каждой позиции свой макет
     # и своя проверка. Общий статус заявки — производная от них.
