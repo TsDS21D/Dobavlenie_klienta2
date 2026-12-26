@@ -3848,6 +3848,12 @@ def _api_site_order_upload_impl(request):
             'error': 'Позиция не найдена',
         }, status=404)
 
+    if item.computed_layout_status == WebOrderItem.LAYOUT_CHECKED:
+        return JsonResponse({
+            'success': False,
+            'error': 'Макет проверен — загрузка новых файлов закрыта',
+        }, status=409)
+
     uploaded = request.FILES.get('file')
     link_url = (request.POST.get('link_url') or '').strip()
     comment = (request.POST.get('comment') or '').strip()
@@ -4046,6 +4052,12 @@ def _api_site_order_upload_init_impl(request):
             'error': 'Позиция не найдена',
         }, status=404)
 
+    if item.computed_layout_status == WebOrderItem.LAYOUT_CHECKED:
+        return JsonResponse({
+            'success': False,
+            'error': 'Макет проверен — загрузка новых файлов закрыта',
+        }, status=409)
+
     metadata, error_response = _order_upload_metadata(request)
     if error_response is not None:
         return error_response
@@ -4227,6 +4239,12 @@ def _api_site_order_upload_complete_impl(request):
             'success': False,
             'error': 'Позиция заказа уже удалена',
         }, status=404)
+
+    if item.computed_layout_status == WebOrderItem.LAYOUT_CHECKED:
+        return JsonResponse({
+            'success': False,
+            'error': 'Макет проверен — загрузка новых файлов закрыта',
+        }, status=409)
 
     order = WebOrder.objects.filter(
         pk=item.web_order_id,
