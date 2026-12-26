@@ -682,6 +682,9 @@
         } else if (payload.event === 'file_replaced') {
             action = 'прислал(а) правку';
             kind = 'file';
+        } else if (payload.event === 'file_deleted') {
+            action = 'удалил(а) файл';
+            kind = 'file';
         } else if (payload.event === 'file_status_changed') {
             action = 'изменил(а) статус файла';
             kind = 'file';

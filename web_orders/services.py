@@ -1015,7 +1015,10 @@ def get_item_layout_status(item):
     if not has_new_status:
         return item.layout_status or WebOrderItem.LAYOUT_NOT_LOADED
 
-    active = [f for f in files if f.status != WebOrderItemFile.STATUS_REPLACED]
+    active = [
+        f for f in files
+        if f.status not in (WebOrderItemFile.STATUS_REPLACED, WebOrderItemFile.STATUS_DELETED)
+    ]
     if not active:
         return WebOrderItem.LAYOUT_NOT_LOADED
 
@@ -1105,6 +1108,28 @@ def client_can_approve_file(file_obj):
     )
 
 
+def client_can_delete_file(file_obj):
+    """Может ли клиент мягко удалить свой файл до финального статуса."""
+    if not file_obj.is_client_visible or not file_obj.is_active:
+        return False
+    if file_obj.author_kind != WebOrderItemFile.AUTHOR_CLIENT:
+        return False
+    if file_obj.status in (WebOrderItemFile.STATUS_CHECKED, WebOrderItemFile.STATUS_APPROVED):
+        return False
+
+    if not file_obj.status:
+        item_files = [
+            f for f in file_obj.item.files.all()
+            if f.is_client_visible
+        ]
+        # Legacy-позиция: прежний ручной статус «Проверен» уже финальный.
+        if not any(f.status for f in item_files):
+            if file_obj.item.layout_status == WebOrderItem.LAYOUT_CHECKED:
+                return False
+
+    return True
+
+
 def set_file_status(file_obj, status, actor_kind, user=None):
     """
     Меняет статус файла с проверкой допустимых значений.
@@ -1112,8 +1137,11 @@ def set_file_status(file_obj, status, actor_kind, user=None):
     Клиенту разрешено только утвердить файл типографии. Менеджер может
     менять статусы и после финального, в том числе вернуть утверждение.
     """
-    if file_obj.status == WebOrderItemFile.STATUS_REPLACED:
-        raise ValueError('Заменённый файл нельзя изменить')
+    if file_obj.status in (
+        WebOrderItemFile.STATUS_REPLACED,
+        WebOrderItemFile.STATUS_DELETED,
+    ):
+        raise ValueError('Файл удалён или заменён — статус изменить нельзя')
 
     allowed = {
         WebOrderItemFile.AUTHOR_CLIENT: {

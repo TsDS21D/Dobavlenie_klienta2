@@ -33,6 +33,7 @@ from .models import (
 from .services import (
     client_can_approve_file,
     client_can_comment_file,
+    client_can_delete_file,
     convert_web_order_to_order,
     get_item_layout_label,
     get_site_status_payload,
@@ -2206,6 +2207,12 @@ def api_delete_item_file(request, file_id):
     """
     file_obj = get_object_or_404(WebOrderItemFile, pk=file_id)
 
+    if not file_obj.is_active:
+        return JsonResponse({
+            'success': False,
+            'error': 'Файл удалён или заменён — удалять его из истории нельзя',
+        }, status=409)
+
     # Сначала стираем файл из хранилища, потом саму запись.
     if file_obj.file:
         try:
@@ -3135,7 +3142,10 @@ def api_client_files(request):
             files = (
                 item.files
                 .filter(is_client_visible=True)
-                .exclude(status=WebOrderItemFile.STATUS_REPLACED)
+                .exclude(status__in=(
+                    WebOrderItemFile.STATUS_REPLACED,
+                    WebOrderItemFile.STATUS_DELETED,
+                ))
                 .order_by('created_at')
             )
 
@@ -3195,6 +3205,7 @@ def api_client_files(request):
                     'status_label': file_obj.client_status_label,
                     'can_comment': client_can_comment_file(file_obj),
                     'can_approve': client_can_approve_file(file_obj),
+                    'can_delete_file': client_can_delete_file(file_obj),
                     'created_at': timezone.localtime(file_obj.created_at).strftime('%d.%m.%Y %H:%M'),
                     'comments': [
                         _client_comment_data(c, file_obj)
@@ -3724,6 +3735,39 @@ def _api_site_file_approve_impl(request, file_id):
     })
 
 
+def _api_site_file_delete_impl(request, file_id):
+    file_obj, error = _client_order_file_from_token(request, file_id)
+    if error:
+        return error
+
+    if not client_can_delete_file(file_obj):
+        return JsonResponse({
+            'success': False,
+            'error': 'Удалить можно только свой файл до финального статуса',
+        }, status=409)
+
+    now = timezone.now()
+    file_obj.status = WebOrderItemFile.STATUS_DELETED
+    file_obj.status_updated_at = now
+    file_obj.status_updated_by_kind = WebOrderItemFile.AUTHOR_CLIENT
+    file_obj.status_updated_by = None
+    file_obj.save(update_fields=[
+        'status',
+        'status_updated_at',
+        'status_updated_by_kind',
+        'status_updated_by',
+    ])
+
+    _send_file_event(
+        'file_deleted',
+        file_obj,
+        request,
+        actor_name='Клиент',
+    )
+
+    return JsonResponse({'success': True})
+
+
 @csrf_exempt
 def api_site_file_comment(request, file_id):
     return _beauty_post_handler(
@@ -3745,6 +3789,14 @@ def api_site_file_approve(request, file_id):
     return _beauty_post_handler(
         request,
         lambda req: _api_site_file_approve_impl(req, file_id),
+    )
+
+
+@csrf_exempt
+def api_site_file_delete(request, file_id):
+    return _beauty_post_handler(
+        request,
+        lambda req: _api_site_file_delete_impl(req, file_id),
     )
 
 

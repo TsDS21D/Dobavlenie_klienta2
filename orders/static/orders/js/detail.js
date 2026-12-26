@@ -1195,6 +1195,7 @@
         if (data.event === 'file_comment_deleted') { action = 'удалил комментарий к файлу'; modifierClass = 'proschety-toast-updated'; }
         if (data.event === 'file_approved') { action = 'утвердил файл'; modifierClass = 'proschety-toast-updated'; }
         if (data.event === 'file_replaced') { action = 'прислал правку к файлу'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_deleted') { action = 'удалил файл'; modifierClass = 'proschety-toast-updated'; }
         if (data.event === 'file_status_changed') { action = 'изменил статус файла'; modifierClass = 'proschety-toast-updated'; }
 
         const who = data.actor_username || 'Кто-то';

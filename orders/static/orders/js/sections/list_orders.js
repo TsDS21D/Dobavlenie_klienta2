@@ -1629,6 +1629,10 @@ JavaScript секции «Список заказов» страницы /orders
             action = 'прислал правку к файлу';
             modifierClass = 'proschety-toast-updated';
         }
+        if (data.event === 'file_deleted') {
+            action = 'удалил файл';
+            modifierClass = 'proschety-toast-updated';
+        }
         if (data.event === 'file_status_changed') {
             action = 'изменил статус файла';
             modifierClass = 'proschety-toast-updated';

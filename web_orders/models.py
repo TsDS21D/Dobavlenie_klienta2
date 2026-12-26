@@ -796,12 +796,14 @@ class WebOrderItemFile(models.Model):
     STATUS_ERRORS = 'errors'
     STATUS_APPROVED = 'approved'
     STATUS_REPLACED = 'replaced'
+    STATUS_DELETED = 'deleted'
     STATUS_CHOICES = [
         (STATUS_PENDING, 'Ожидает'),
         (STATUS_CHECKED, 'Проверен'),
         (STATUS_ERRORS, 'Содержит ошибки'),
         (STATUS_APPROVED, 'Утверждён'),
         (STATUS_REPLACED, 'Заменён'),
+        (STATUS_DELETED, 'Удалён клиентом'),
     ]
 
     item = models.ForeignKey(
@@ -1045,7 +1047,7 @@ class WebOrderItemFile(models.Model):
 
     @property
     def is_active(self):
-        return self.status != self.STATUS_REPLACED
+        return self.status not in (self.STATUS_REPLACED, self.STATUS_DELETED)
 
     @property
     def is_final(self):
@@ -1062,6 +1064,7 @@ class WebOrderItemFile(models.Model):
             self.STATUS_ERRORS: 'Содержит ошибки',
             self.STATUS_APPROVED: 'Утверждён',
             self.STATUS_REPLACED: 'Заменён',
+            self.STATUS_DELETED: 'Удалён клиентом',
         }.get(self.status, '')
 
     @property
@@ -1075,6 +1078,7 @@ class WebOrderItemFile(models.Model):
             self.STATUS_ERRORS: 'Содержит ошибки',
             self.STATUS_APPROVED: 'Утверждён',
             self.STATUS_REPLACED: 'Заменён',
+            self.STATUS_DELETED: 'Удалён клиентом',
         }.get(self.status, '—')
 
     @property

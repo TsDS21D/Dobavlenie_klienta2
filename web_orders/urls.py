@@ -84,6 +84,11 @@ urlpatterns = [
         views.api_site_file_approve,
         name='api_site_file_approve',
     ),
+    path(
+        'api/site/file/<int:file_id>/delete/',
+        views.api_site_file_delete,
+        name='api_site_file_delete',
+    ),
 
     # POST /web-orders/api/order/<id>/confirm-delivery/
     # Менеджер подтверждает цену доставки: клиент видит её без пометки.

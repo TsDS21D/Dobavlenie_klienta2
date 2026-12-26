@@ -237,12 +237,14 @@
                                                                     <span class="web-orders-file-approved-by">{{ f.approved_by_label }}</span>
                                                                 {% endif %}
 
-                                                                {% comment %} Удаление файла: кнопка есть только в заявке,
-                                                                   где менеджер управляет макетами. {% endcomment %}
-                                                                <button type="button"
-                                                                        class="web-orders-file-delete-btn"
-                                                                        data-file-id="{{ f.id }}"
-                                                                        title="Удалить файл">×</button>
+                                                                {% comment %} Удаление активного файла. Удалённые
+                                                                   и заменённые остаются в истории. {% endcomment %}
+                                                                {% if f.is_active %}
+                                                                    <button type="button"
+                                                                            class="web-orders-file-delete-btn"
+                                                                            data-file-id="{{ f.id }}"
+                                                                            title="Удалить файл">×</button>
+                                                                {% endif %}
                                                             </div>
 
                                                             {% if f.comment %}
