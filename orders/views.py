@@ -1039,10 +1039,10 @@ def api_update_order(request, order_id):
         was_paid = order.is_paid
         order.is_paid = field_value == 'true' or field_value == '1'
 
-        # Отметили оплату впервые — пересчитываем предварительный срок
-        # от момента оплаты. Подтверждённый менеджером срок не трогаем:
-        # это решает apply_terms_to_order.
-        if order.is_paid and not was_paid:
+        # Отметили оплату впервые — пересчитываем срок. Для заказов с сайта
+        # это делает web_orders-helper с учётом утверждения макета; для
+        # обычных заказов оставляем прежний расчёт по оплате.
+        if order.is_paid and not was_paid and getattr(order, 'web_order', None) is None:
             from sroki.integration import apply_terms_to_order
             apply_terms_to_order(order, source='payment')
 
@@ -1198,6 +1198,21 @@ def api_update_order(request, order_id):
             {'success': False, 'error': f'Внутренняя ошибка: {e}'},
             status=500,
         )
+
+    # Для заявки с сайта срок пересчитывается по правилам web_orders:
+    # пока макет не проверен или заказ не оплачен — дата плавающая;
+    # как только оба условия выполнены — фиксируется.
+    if field_name == 'is_paid' and order.is_paid:
+        linked_web_order = getattr(order, 'web_order', None)
+        if linked_web_order is not None:
+            from web_orders.services import recalculate_web_order_terms
+
+            recalculate_web_order_terms(
+                linked_web_order,
+                moment=timezone.now(),
+                source='payment',
+                freeze_if_ready=True,
+            )
 
     # Тип плательщика и способ оплаты — переносим в заявку сайта,
     # чтобы её видели ЛК и последующие клиентские действия.

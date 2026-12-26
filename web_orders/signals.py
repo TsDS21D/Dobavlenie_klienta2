@@ -12,7 +12,7 @@ from django.dispatch import receiver
 from baza_klientov.models import Client, ContactPerson, LegalEntity
 from orders.models import Order, OrderTovar, Product
 
-from .models import SiteOrderStatus, WebOrder, WebOrderItem
+from .models import SiteOrderStatus, WebOrder, WebOrderItem, WebOrderItemFile
 from .services import (
     sync_order_totals_to_web_order,
     sync_order_totals_to_web_order_by_id,
@@ -79,6 +79,46 @@ def web_order_item_deleted(sender, instance, **kwargs):
     order = Order.objects.filter(web_order_id=instance.web_order_id).first()
     if order is not None:
         enqueue_order_sync(order)
+
+
+def _freeze_terms_for_web_order_id(web_order_id):
+    if not web_order_id:
+        return
+    try:
+        from .services import freeze_web_order_terms_if_ready_by_id
+        freeze_web_order_terms_if_ready_by_id(web_order_id)
+    except Exception:
+        # Пересчёт срока не должен ломать сохранение файла/позиции.
+        pass
+
+
+@receiver(post_save, sender=WebOrderItemFile, dispatch_uid='terms_weborder_item_file_save')
+def web_order_item_file_changed(sender, instance, raw=False, **kwargs):
+    if raw:
+        return
+    web_order_id = (
+        WebOrderItem.objects.filter(pk=instance.item_id)
+        .values_list('web_order_id', flat=True)
+        .first()
+    )
+    _freeze_terms_for_web_order_id(web_order_id)
+
+
+@receiver(post_delete, sender=WebOrderItemFile, dispatch_uid='terms_weborder_item_file_delete')
+def web_order_item_file_deleted(sender, instance, **kwargs):
+    web_order_id = (
+        WebOrderItem.objects.filter(pk=instance.item_id)
+        .values_list('web_order_id', flat=True)
+        .first()
+    )
+    _freeze_terms_for_web_order_id(web_order_id)
+
+
+@receiver(post_save, sender=WebOrderItem, dispatch_uid='terms_weborder_item_save')
+def web_order_item_terms_changed(sender, instance, raw=False, **kwargs):
+    if raw:
+        return
+    _freeze_terms_for_web_order_id(instance.web_order_id)
 
 
 @receiver(post_save, sender=SiteOrderStatus, dispatch_uid='site_sync_status_save')

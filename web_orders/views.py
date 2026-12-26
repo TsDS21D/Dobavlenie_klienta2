@@ -37,6 +37,7 @@ from .services import (
     convert_web_order_to_order,
     get_item_layout_label,
     get_site_status_payload,
+    recalculate_web_order_terms,
     set_file_status,
     site_payment_name_to_order_method,
 )
@@ -734,6 +735,11 @@ def list_web_orders(request):
     # работает уже с обычными списками в памяти.
     by_status = {}
     for order in orders:
+        # Пока срок предварительный, пересчитываем его от текущего момента.
+        # Подтверждённый менеджером срок helper не трогает; если макет уже
+        # проверен и заказ оплачен — фиксирует актуальный срок.
+        recalculate_web_order_terms(order, source='site')
+
         # --- Флаг «в заявке есть позиция из веб-калькулятора» ---
         # Нужен, чтобы в шапке карточки показать метку «Калькулятор»:
         # она сразу говорит менеджеру, что заявку можно связать с
@@ -4863,23 +4869,17 @@ def api_web_order_terms(request, order_id):
         web_order.ready_confirmed_by = request.user
 
     elif action == 'recompute':
-        # Пересчитываем только доставку от текущей готовности.
-        # Саму готовность менеджер задал вручную — не затираем.
-        from sroki.models import TermSettings
-        from sroki.services import next_working_day
+        # Пересчитываем срок от текущего момента по тем же правилам, что
+        # корзина на сайте. Если макет проверен и заказ оплачен, helper
+        # зафиксирует срок; если нет — оставит его предварительным.
+        from .services import recalculate_web_order_terms
 
-        settings_obj = TermSettings.load()
-
-        if web_order.ready_datetime:
-            web_order.delivery_date = next_working_day(web_order.ready_datetime.date())
-
-        web_order.delivery_window_from = settings_obj.delivery_from
-        web_order.delivery_window_to = settings_obj.delivery_to
-
-        # Пересчёт сделал менеджер — срок сразу подтверждён.
-        web_order.ready_confirmed = True
-        web_order.ready_confirmed_at = timezone.now()
-        web_order.ready_confirmed_by = request.user
+        recalculate_web_order_terms(
+            web_order,
+            moment=timezone.now(),
+            source='manager',
+            freeze_if_ready=True,
+        )
 
     elif action == 'manual':
         raw_ready = (data.get('ready_datetime') or '').strip()
@@ -4966,6 +4966,10 @@ def api_web_order_terms(request, order_id):
         'terms_source',
         'terms_updated_at',
     ])
+
+    # Держим карточку заказа /orders/ в том же сроке, что и заявку.
+    from .services import sync_web_order_terms_to_linked_order
+    sync_web_order_terms_to_linked_order(web_order)
 
 
     # Передаём срок на сайт, чтобы клиент увидел его в личном кабинете.

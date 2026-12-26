@@ -724,11 +724,11 @@ def convert_web_order_to_order(web_order, created_by=None):
     if web_order.ready_datetime:
         order.ready_datetime = web_order.ready_datetime
         order.ready_days = web_order.ready_days
-        # Конвертация сама подтверждает срок: заказ уже в работе,
-        # клиенту показываем согласованную дату.
-        order.ready_confirmed = True
-        order.ready_confirmed_at = timezone.now()
-        order.ready_confirmed_by = created_by
+        # Срок остаётся предварительным, пока макет не проверен и заказ
+        # не оплачен. Подтверждённый менеджером срок переносим как есть.
+        order.ready_confirmed = web_order.ready_confirmed
+        order.ready_confirmed_at = web_order.ready_confirmed_at
+        order.ready_confirmed_by = web_order.ready_confirmed_by
         order.terms_source = web_order.terms_source
         order.terms_updated_at = web_order.terms_updated_at
 
@@ -1078,6 +1078,313 @@ def get_order_layout_status(web_order):
     return WebOrderItem.LAYOUT_NOT_LOADED
 
 
+_TERMS_MONTHS_GENITIVE = {
+    1: 'января',
+    2: 'февраля',
+    3: 'марта',
+    4: 'апреля',
+    5: 'мая',
+    6: 'июня',
+    7: 'июля',
+    8: 'августа',
+    9: 'сентября',
+    10: 'октября',
+    11: 'ноября',
+    12: 'декабря',
+}
+
+
+def _terms_cutoff_info(moment=None):
+    """Дедлайн, до которого действует рассчитанный срок."""
+    from datetime import timedelta
+
+    from sroki.models import TermSettings
+    from sroki.services import is_working_day, next_working_day
+
+    settings_obj = TermSettings.load()
+    local_moment = timezone.localtime(moment or timezone.now())
+    cutoff_hour = settings_obj.cutoff_hour
+
+    if is_working_day(local_moment.date()) and local_moment.hour < cutoff_hour:
+        cutoff_date = local_moment.date()
+    else:
+        candidate = local_moment.date()
+        if local_moment.hour >= cutoff_hour:
+            candidate += timedelta(days=1)
+        cutoff_date = candidate if is_working_day(candidate) else next_working_day(candidate)
+
+    today = local_moment.date()
+    if cutoff_date == today:
+        cutoff_text = 'сегодня до %02d:00' % cutoff_hour
+    else:
+        cutoff_text = '%d %s до %02d:00' % (
+            cutoff_date.day,
+            _TERMS_MONTHS_GENITIVE[cutoff_date.month],
+            cutoff_hour,
+        )
+
+    return {
+        'cutoff_date': cutoff_date,
+        'cutoff_is_today': cutoff_date == today,
+        'cutoff_text': cutoff_text,
+    }
+
+
+def build_web_order_terms_quote(web_order, moment=None):
+    """Рассчитывает срок заявки от текущего момента и возвращает дедлайн."""
+    from sroki.services import compute_terms
+
+    moment = moment or timezone.now()
+    amount = sum(
+        (item.total_price or Decimal('0.00') for item in web_order.items.all()),
+        Decimal('0.00'),
+    )
+    delivery_name = (web_order.delivery_name or '').strip()
+    is_delivery = bool(delivery_name) and 'самовывоз' not in delivery_name.lower()
+
+    terms = compute_terms(amount, moment=moment, is_delivery=is_delivery)
+    terms.update(_terms_cutoff_info(moment))
+    return terms
+
+
+def _web_order_linked_order(web_order):
+    return getattr(web_order, 'order', None)
+
+
+def _web_order_is_paid(web_order):
+    order = _web_order_linked_order(web_order)
+    return bool(order and not order.is_deleted and order.is_paid)
+
+
+def _web_order_layout_checked(web_order):
+    return get_order_layout_status(web_order) == WebOrderItem.LAYOUT_CHECKED
+
+
+def _web_order_terms_active(web_order):
+    if web_order.status == WebOrder.STATUS_REJECTED:
+        return False
+    order = _web_order_linked_order(web_order)
+    if order is not None and (
+        order.is_deleted or order.status in (Order.STATUS_READY, Order.STATUS_COMPLETED)
+    ):
+        return False
+    return True
+
+
+def _stored_web_order_terms_payload(web_order):
+    return {
+        'ready_at': (
+            web_order.ready_datetime.isoformat()
+            if web_order.ready_datetime else None
+        ),
+        'ready_date': (
+            web_order.ready_datetime.date().isoformat()
+            if web_order.ready_datetime else None
+        ),
+        'ready_days': web_order.ready_days,
+        'delivery_date': (
+            web_order.delivery_date.isoformat()
+            if web_order.delivery_date else None
+        ),
+        'window_from': web_order.delivery_window_from,
+        'window_to': web_order.delivery_window_to,
+        'confirmed': bool(web_order.ready_confirmed),
+        'source': web_order.terms_source or '',
+        'cutoff_text': '',
+    }
+
+
+def _computed_web_order_terms_payload(terms, confirmed, cutoff_text, source):
+    return {
+        'ready_at': terms['ready_at'].isoformat() if terms.get('ready_at') else None,
+        'ready_date': terms['ready_date'].isoformat() if terms.get('ready_date') else None,
+        'ready_days': terms.get('days'),
+        'delivery_date': (
+            terms['delivery_date'].isoformat()
+            if terms.get('delivery_date') else None
+        ),
+        'window_from': terms.get('delivery_from'),
+        'window_to': terms.get('delivery_to'),
+        'confirmed': bool(confirmed),
+        'source': source or '',
+        'cutoff_text': cutoff_text or '',
+    }
+
+
+def get_web_order_display_terms(web_order, moment=None):
+    """
+    Сроки для отображения в ЛК сайта.
+
+    Пока макет не проверен или заказ не оплачен, дата рассчитывается от
+    текущего момента и сопровождается дедлайном. Если менеджер подтвердил
+    срок, показываем сохранённые значения без пересчёта.
+    """
+    if web_order.ready_confirmed:
+        return _stored_web_order_terms_payload(web_order)
+
+    if not _web_order_terms_active(web_order):
+        return _stored_web_order_terms_payload(web_order)
+
+    # Если оба условия уже выполнены, срок должен быть зафиксирован
+    # событием оплаты/утверждения. Для старых заказов, где событие не
+    # сохранилось, показываем последний сохранённый срок как финальный.
+    if _web_order_layout_checked(web_order) and _web_order_is_paid(web_order):
+        payload = _stored_web_order_terms_payload(web_order)
+        payload['confirmed'] = True
+        payload['cutoff_text'] = ''
+        return payload
+
+    terms = build_web_order_terms_quote(web_order, moment)
+    return _computed_web_order_terms_payload(
+        terms,
+        confirmed=False,
+        cutoff_text=terms.get('cutoff_text', ''),
+        source=web_order.terms_source or 'site',
+    )
+
+
+def _apply_web_order_terms(web_order, terms, confirmed, source, now):
+    order = _web_order_linked_order(web_order)
+    ready_at = terms['ready_at']
+    ready_days = terms['days']
+    delivery_date = terms['delivery_date']
+    window_from = terms['delivery_from']
+    window_to = terms['delivery_to']
+
+    web_values = {
+        'ready_datetime': ready_at,
+        'ready_days': ready_days,
+        'delivery_date': delivery_date,
+        'delivery_window_from': window_from,
+        'delivery_window_to': window_to,
+        'ready_confirmed': bool(confirmed),
+        'ready_confirmed_at': now if confirmed else None,
+        'ready_confirmed_by': None,
+        'terms_source': source,
+        'terms_updated_at': now,
+    }
+
+    compare_fields = [
+        field for field in web_values
+        if field != 'terms_updated_at'
+    ]
+    web_changed = any(
+        getattr(web_order, field) != web_values[field]
+        for field in compare_fields
+    )
+    order_changed = False
+
+    if order is not None:
+        order_changed = any(
+            getattr(order, field) != web_values[field]
+            for field in compare_fields
+        )
+
+    if not web_changed and not order_changed:
+        return False
+
+    for field, value in web_values.items():
+        setattr(web_order, field, value)
+    if web_changed:
+        web_order.save(update_fields=list(web_values.keys()))
+
+    if order is not None:
+        for field, value in web_values.items():
+            setattr(order, field, value)
+        if order_changed:
+            order.save(update_fields=list(web_values.keys()))
+
+    return True
+
+
+def recalculate_web_order_terms(web_order, moment=None, source='site', freeze_if_ready=True):
+    """
+    Пересчитывает срок заявки от текущего момента, если он не подтверждён.
+
+    Если макет проверен и заказ оплачен, срок фиксируется (confirmed=True)
+    на моменте этого пересчёта. Подтверждённый менеджером срок не меняется.
+    """
+    if web_order.ready_confirmed:
+        return False
+    if not _web_order_terms_active(web_order):
+        return False
+
+    moment = moment or timezone.now()
+    terms = build_web_order_terms_quote(web_order, moment)
+    should_freeze = bool(
+        freeze_if_ready
+        and _web_order_layout_checked(web_order)
+        and _web_order_is_paid(web_order)
+    )
+    return _apply_web_order_terms(
+        web_order,
+        terms,
+        confirmed=should_freeze,
+        source=source,
+        now=moment,
+    )
+
+
+def freeze_web_order_terms_if_ready(web_order, moment=None):
+    """Фиксирует срок, когда выполнены оба условия, не пересчитывая его иначе."""
+    if web_order.ready_confirmed or not _web_order_terms_active(web_order):
+        return False
+    if not (
+        _web_order_layout_checked(web_order)
+        and _web_order_is_paid(web_order)
+    ):
+        return False
+
+    moment = moment or timezone.now()
+    terms = build_web_order_terms_quote(web_order, moment)
+    return _apply_web_order_terms(
+        web_order,
+        terms,
+        confirmed=True,
+        source='site',
+        now=moment,
+    )
+
+
+def freeze_web_order_terms_if_ready_by_id(web_order_id):
+    if not web_order_id:
+        return False
+    web_order = WebOrder.objects.filter(pk=web_order_id, is_deleted=False).first()
+    if web_order is None:
+        return False
+    return freeze_web_order_terms_if_ready(web_order)
+
+
+def sync_web_order_terms_to_linked_order(web_order):
+    """Переносит сроки заявки в заказ (для карточки /orders/)."""
+    order = _web_order_linked_order(web_order)
+    if order is None:
+        return False
+
+    fields = {
+        'ready_datetime': web_order.ready_datetime,
+        'ready_days': web_order.ready_days,
+        'delivery_date': web_order.delivery_date,
+        'delivery_window_from': web_order.delivery_window_from,
+        'delivery_window_to': web_order.delivery_window_to,
+        'ready_confirmed': web_order.ready_confirmed,
+        'ready_confirmed_at': web_order.ready_confirmed_at,
+        'ready_confirmed_by': web_order.ready_confirmed_by,
+        'terms_source': web_order.terms_source,
+        'terms_updated_at': web_order.terms_updated_at,
+    }
+    changed = [
+        field for field, value in fields.items()
+        if getattr(order, field) != value
+    ]
+    if not changed:
+        return False
+    for field in changed:
+        setattr(order, field, fields[field])
+    order.save(update_fields=changed)
+    return True
+
+
 def client_can_comment_file(file_obj):
     """Может ли клиент добавлять/удалять комментарии к файлу."""
     if not file_obj.is_client_visible or not file_obj.is_active:
@@ -1274,6 +1581,7 @@ def get_site_status_payload(web_order):
         'layout_label': layout_label,
         'pay_link': pay_link,
         'invoice_url': invoice_url,
+        'terms': get_web_order_display_terms(web_order),
         'order_number': order.number if order else '',
         'moguta_number': web_order.moguta_order_number or '',
         # Тип плательщика и реквизиты — для модалки смены оплаты в ЛК.
