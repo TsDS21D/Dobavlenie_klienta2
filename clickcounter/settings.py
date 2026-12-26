@@ -151,6 +151,15 @@ MOGUTA_CATEGORY_ID = int(os.environ.get('MOGUTA_CATEGORY_ID', '0'))
 # X-Beauty-Secret. Если не задан — API отвечает 500.
 BUKVA_API_SECRET = os.environ.get('BUKVA_API_SECRET', '')
 
+# Полная синхронизация заказов ИС → сайт.
+# Сайт принимает снимок в /personal (ветка X-Beauty-Secret → order_sync).
+# URL можно переопределить в .env, если тестовый контур использует другой адрес.
+BUKVA_SITE_ORDER_SYNC_URL = os.environ.get(
+    'BUKVA_SITE_ORDER_SYNC_URL',
+    'https://bukva-a.ru/personal',
+)
+BUKVA_SITE_ORDER_SYNC_TIMEOUT = 20
+
 # ===== Секрет отправителя заявок с сайта (bukva-a.ru) =====
 # Отдельный ключ от BUKVA_API_SECRET — сознательно:
 #   • BUKVA_API_SECRET используется для ЧТЕНИЯ (цены, статусы);

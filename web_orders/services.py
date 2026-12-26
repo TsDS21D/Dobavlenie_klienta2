@@ -191,6 +191,80 @@ def order_delivery_cost(order):
     return tovar.price or Decimal('0.00')
 
 
+def site_payment_name_to_order_method(payment_name, customer_type=None):
+    """
+    Способ оплаты сайта → код payment_method заказа ИС.
+
+    На сайте для физлица это «Оплата картой по ссылке» (онлайн-платёж
+    по ссылке, в ИС — yookassa), «Наличные (курьеру)» (cash). Для юрлица
+    используется счёт, отдельного payment_method у заказа нет.
+    """
+    if customer_type in (WebOrder.CUSTOMER_YUR, 'yur'):
+        return ''
+
+    name = (payment_name or '').strip().lower()
+    if 'наличн' in name:
+        return 'cash'
+    if ('карт' in name or 'ю.касса' in name or 'юkassa' in name
+            or 'онлайн' in name):
+        return 'yookassa'
+    return ''
+
+
+def order_payment_method_to_site_name(payment_method, payer_type=None):
+    """Код payment_method заказа ИС → название способа оплаты сайта."""
+    if payer_type == 'legal':
+        return 'Оплата по счёту'
+    if payment_method == 'cash':
+        return 'Наличные (курьеру)'
+    if payment_method in ('card', 'yookassa'):
+        return 'Оплата картой по ссылке'
+    if payer_type == 'individual':
+        # Для физлица на сайте есть способ по умолчанию.
+        return 'Оплата картой по ссылке'
+    return ''
+
+
+def sync_order_payment_to_web_order(order):
+    """
+    Переносит тип плательщика/способ оплаты из заказа ИС в связанную заявку.
+
+    ЗАЧЕМ: заявка — источник настроек для ЛК сайта и для следующих
+    клиентских действий. Если менеджер сменил плательщика/способ оплаты,
+    сайт должен получить это и через полную синхронизацию, и через
+    ответы API статусов.
+    """
+    web_order = getattr(order, 'web_order', None)
+    if web_order is None:
+        return False
+
+    update_fields = []
+
+    if order.payer_type in ('legal', 'individual'):
+        customer_type = (
+            WebOrder.CUSTOMER_YUR if order.payer_type == 'legal'
+            else WebOrder.CUSTOMER_FIZ
+        )
+        if web_order.customer_type != customer_type:
+            web_order.customer_type = customer_type
+            update_fields.append('customer_type')
+
+    payment_name = order_payment_method_to_site_name(
+        order.payment_method,
+        order.payer_type,
+    )
+    if payment_name and web_order.payment_name != payment_name:
+        web_order.payment_name = payment_name[:255]
+        update_fields.append('payment_name')
+
+    if update_fields:
+        update_fields.append('updated_at')
+        web_order.save(update_fields=update_fields)
+        return True
+
+    return False
+
+
 def build_site_terms_payload(web_order):
     """
     Сроки заявки в виде, который понимает сайт.
@@ -258,6 +332,23 @@ def notify_site_delivery(web_order, delivery_cost, approved=False):
 
     if not site_url or not secret:
         return False, 'not_configured'
+
+    # Для заказов, которые уже участвуют в полной синхронизации, доставка,
+    # сроки и остальные поля уйдут в одном полном снимке. Старый частичный
+    # обработчик /personal (до конвертации и для старых заказов) остаётся.
+    try:
+        order = web_order.order
+    except Exception:  # noqa: BLE001 — у заявки может не быть заказа
+        order = None
+
+    if order is not None:
+        from .models import SiteOrderSyncJob
+
+        if SiteOrderSyncJob.objects.filter(order_id=order.pk).exists():
+            from .site_sync import enqueue_order_sync
+
+            if enqueue_order_sync(order):
+                return True, 'queued_full_sync'
 
     payload = _json.dumps({
         'moguta_order_id': web_order.moguta_order_id or 0,
@@ -463,6 +554,10 @@ def convert_web_order_to_order(web_order, created_by=None):
 
     # --- Клиент, контактное лицо, юрлицо ---
     # Функция либо находит существующих, либо создаёт новых.
+    # Синхронизация состава с сайтом: соответствия строк создаём здесь же,
+    # а очередь полной синхронизации включаем после успешной конвертации.
+    from .site_sync import enable_order_site_sync, ensure_initial_site_line
+
     client, contact, legal_entity, client_created = resolve_client_for_web_order(web_order)
 
     is_yur = (web_order.customer_type == WebOrder.CUSTOMER_YUR)
@@ -495,6 +590,13 @@ def convert_web_order_to_order(web_order, created_by=None):
         legal_entity=legal_entity,
         # 'legal' / 'individual' — значения из Order.PAYER_TYPE_CHOICES
         payer_type='legal' if is_yur else 'individual',
+        # Способ оплаты, выбранный клиентом на сайте. Без этого после
+        # конвертации в заказе оставалось пусто, и полная синхронизация
+        # не могла понять, что менять на сайте при смене способа оплаты.
+        payment_method=site_payment_name_to_order_method(
+            web_order.payment_name,
+            web_order.customer_type,
+        ),
         # Дату сайта переводим в московское время: в базе add_date хранится
         # в UTC (USE_TZ=True), и strftime() без перевода показал бы время
         # на 3 часа меньше реального. timezone.localtime() переводит
@@ -585,6 +687,10 @@ def convert_web_order_to_order(web_order, created_by=None):
             # историей, заказ — рабочей сущностью.
             item.files.update(order_product=product)
 
+            # Запоминаем строку заказа сайта: в ЛК по line_uid привязаны
+            # макеты, а полная синхронизация должна обновлять ту же строку.
+            ensure_initial_site_line(item, product=product)
+
             continue
 
         # Сюда попадаем в двух случаях:
@@ -614,6 +720,9 @@ def convert_web_order_to_order(web_order, created_by=None):
         # BEAUTY-PRINT: файлы макетов «переезжают» к товару
         # (см. комментарий в ветке изделия выше).
         item.files.update(order_tovar=tovar)
+
+        # Строка сайта для этой позиции (товар без просчёта).
+        ensure_initial_site_line(item, order_tovar=tovar)
 
     # --- Доставка отдельной позицией ---
     if delivery_cost > 0:
@@ -648,6 +757,10 @@ def convert_web_order_to_order(web_order, created_by=None):
     web_order.save(update_fields=[
         'status', 'converted_order_id', 'manager_comment', 'updated_at',
     ])
+
+    # Заказ конвертирован — включаем полную синхронизацию с сайтом.
+    # Для старых заказов (до этой функции) задание не создаётся.
+    enable_order_site_sync(order)
 
     return order
 

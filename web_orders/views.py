@@ -30,7 +30,11 @@ from .models import (
     WebOrderItemFileComment,
     OrderNumberAllocation,
 )
-from .services import convert_web_order_to_order, get_site_status_payload
+from .services import (
+    convert_web_order_to_order,
+    get_site_status_payload,
+    site_payment_name_to_order_method,
+)
 from sroki.services import compute_terms
 
 logger = logging.getLogger(__name__)
@@ -4201,14 +4205,52 @@ def api_site_update_customer_type(request):
         order.payment_name = payment_name[:255]
         changed = True
 
+    # Связанный заказ ИС: клиентское действие должно изменить и его,
+    # иначе полная синхронизация вернёт сайту прежние тип плательщика
+    # и способ оплаты обратно.
+    linked_order = getattr(order, 'order', None)
+    linked_changed = False
+
+    if linked_order is not None:
+        new_payer_type = 'legal' if customer_type == 'yur' else 'individual'
+        order_update_fields = []
+
+        if linked_order.payer_type != new_payer_type:
+            linked_order.payer_type = new_payer_type
+            order_update_fields.append('payer_type')
+
+        if new_payer_type == 'legal':
+            if linked_order.payment_method:
+                linked_order.payment_method = ''
+                order_update_fields.append('payment_method')
+        elif payment_name:
+            new_payment_method = site_payment_name_to_order_method(
+                payment_name,
+                customer_type,
+            )
+            if linked_order.payment_method != new_payment_method:
+                linked_order.payment_method = new_payment_method
+                order_update_fields.append('payment_method')
+
+        if new_payer_type == 'individual' and linked_order.invoice_number:
+            linked_order.invoice_number = ''
+            order_update_fields.append('invoice_number')
+
+        if order_update_fields:
+            order_update_fields.append('updated_at')
+            linked_order.save(update_fields=order_update_fields)
+            linked_changed = True
+
+    # Сначала сохраняем заказ ИС: полный снимок должен читать уже новые
+    # плательщика/способ оплаты, даже если workers успеет сработать
+    # между двумя сохранениями.
     if changed:
         order.save()
 
+    if changed or linked_changed:
         # Оповещаем открытые вкладки: в /web-orders/ карточка обновится,
         # а в /orders/ появится плашка «Клиент изменил заказ N».
         _send_web_order_event('updated', order, request, actor_name='Клиент')
-
-        linked_order = getattr(order, 'order', None)
 
         if linked_order is not None:
             from orders.views import _send_order_event

@@ -15,6 +15,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class WebOrder(models.Model):
@@ -1363,4 +1364,139 @@ class OrderNumberAllocation(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.number} ({self.cart_token})'    
+        return f'{self.number} ({self.cart_token})'
+
+
+class SiteOrderLine(models.Model):
+    """
+    Соответствие позиции заказа ИС (изделие или товар) строке order_content
+    заказа Moguta.
+
+    ЗАЧЕМ: после конвертации состав заказа меняется в ИС, а сайт должен
+    сохранить те же строки заказа и тот же line_uid — по нему в ЛК сайта
+    привязаны макеты. Синтетические ключи добавляются для позиций,
+    которых не было в исходной заявке (их добавил менеджер).
+    """
+
+    order = models.ForeignKey(
+        'orders.Order',
+        verbose_name='Заказ ИС',
+        on_delete=models.CASCADE,
+        related_name='site_lines',
+        db_index=True,
+    )
+    line_uid = models.CharField(
+        verbose_name='Ключ строки заказа сайта',
+        max_length=64,
+        db_index=True,
+    )
+
+    # Для позиций из исходной заявки — связь с её строкой.
+    web_order_item = models.ForeignKey(
+        WebOrderItem,
+        verbose_name='Позиция заявки сайта',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='site_lines',
+    )
+
+    product = models.OneToOneField(
+        'orders.Product',
+        verbose_name='Изделие',
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='site_line',
+    )
+    order_tovar = models.OneToOneField(
+        'orders.OrderTovar',
+        verbose_name='Товар',
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='site_line',
+    )
+
+    created_at = models.DateTimeField(
+        verbose_name='Создана',
+        auto_now_add=True,
+    )
+
+    class Meta:
+        verbose_name = 'Строка заказа сайта'
+        verbose_name_plural = 'Строки заказа сайта'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['order', 'line_uid'],
+                name='uniq_site_order_line_uid',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.order_id}: {self.line_uid}'
+
+
+class SiteOrderSyncJob(models.Model):
+    """
+    Исходящая очередь полной синхронизации заказа ИС → сайт.
+
+    Одна запись на заказ. Изменения в ИС только поднимают pending и
+    увеличивают revision; фоновый обработчик отправляет актуальный
+    снимок заказа и повторяет отправку при ошибке.
+
+    Наличие записи — признак того, что заказ участвует в полной
+    синхронизации. Для старых заказов запись не создаётся, поэтому
+    массовой перезаписи истории нет.
+    """
+
+    order = models.OneToOneField(
+        'orders.Order',
+        verbose_name='Заказ ИС',
+        on_delete=models.CASCADE,
+        related_name='site_sync_job',
+    )
+    pending = models.BooleanField(
+        verbose_name='Ожидает отправки',
+        default=True,
+        db_index=True,
+    )
+    revision = models.PositiveBigIntegerField(
+        verbose_name='Ревизия',
+        default=0,
+    )
+    attempts = models.PositiveIntegerField(
+        verbose_name='Попыток отправки',
+        default=0,
+    )
+    next_attempt_at = models.DateTimeField(
+        verbose_name='Следующая попытка',
+        default=timezone.now,
+        db_index=True,
+    )
+    last_error = models.TextField(
+        verbose_name='Последняя ошибка',
+        blank=True,
+        default='',
+    )
+    last_synced_at = models.DateTimeField(
+        verbose_name='Последняя успешная синхронизация',
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(
+        verbose_name='Создана',
+        auto_now_add=True,
+    )
+    updated_at = models.DateTimeField(
+        verbose_name='Изменена',
+        auto_now=True,
+    )
+
+    class Meta:
+        verbose_name = 'Задание синхронизации заказа с сайтом'
+        verbose_name_plural = 'Задания синхронизации заказов с сайтом'
+
+    def __str__(self):
+        state = 'pending' if self.pending else 'sent'
+        return f'{self.order_id}: {state}'

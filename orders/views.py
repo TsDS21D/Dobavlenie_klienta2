@@ -1199,6 +1199,12 @@ def api_update_order(request, order_id):
             status=500,
         )
 
+    # Тип плательщика и способ оплаты — переносим в заявку сайта,
+    # чтобы её видели ЛК и последующие клиентские действия.
+    if field_name in ('payer_type', 'payment_method'):
+        from web_orders.services import sync_order_payment_to_web_order
+
+        sync_order_payment_to_web_order(order)
 
     # Изменение срока вручную — переносим в заявку, её видит сайт.
     if field_name in ('ready_datetime', 'delivery_date'):
@@ -1931,6 +1937,13 @@ def api_replace_product_in_order(request):
     # не трогая updated_at и остальные поля.
     new_product.position = old_position
     new_product.save(update_fields=['position'])
+
+    # --- Переносим строку сайта на новое изделие ---
+    # Иначе заказ на сайте потерял бы прежний line_uid и вместе с ним
+    # привязку макетов, а состав визуально «прыгнул» бы в конец.
+    from web_orders.site_sync import transfer_site_line
+
+    transfer_site_line(old_product, new_product)
 
     # --- Мягко удаляем старое изделие ---
     old_product.is_deleted = True
@@ -2801,6 +2814,7 @@ def api_delete_order_tovar(request, tovar_id):
             web_order.delivery_date = None
             web_order.delivery_window_from = None
             web_order.delivery_window_to = None
+            web_order.delivery_confirmed = False
 
             web_order.save(update_fields=[
                 'delivery_name',
@@ -2808,6 +2822,7 @@ def api_delete_order_tovar(request, tovar_id):
                 'delivery_date',
                 'delivery_window_from',
                 'delivery_window_to',
+                'delivery_confirmed',
             ])
 
         from web_orders.services import notify_site_delivery
@@ -3074,7 +3089,7 @@ def api_toggle_delivery(request, order_id):
         web_order.delivery_date = order.delivery_date
         web_order.delivery_window_from = order.delivery_window_from
         web_order.delivery_window_to = order.delivery_window_to
-        web_order.delivery_confirmed = True
+        web_order.delivery_confirmed = (action == 'on')
 
         web_order.save(update_fields=[
             'delivery_name',
@@ -3087,7 +3102,11 @@ def api_toggle_delivery(request, order_id):
 
         try:
             from web_orders.services import notify_site_delivery
-            notify_site_delivery(web_order, delivery_cost, approved=True)
+            notify_site_delivery(
+                web_order,
+                delivery_cost,
+                approved=(action == 'on'),
+            )
         except Exception as error:  # noqa: BLE001 — сайт не должен ломать ИС
             import logging
             logging.getLogger(__name__).warning(

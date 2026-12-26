@@ -11,3 +11,7 @@ class WebOrdersConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'web_orders'
     verbose_name = 'Входящие заявки'
+
+    def ready(self):
+        # Регистрируем сигналы полной синхронизации заказов с сайтом.
+        from . import signals  # noqa: F401

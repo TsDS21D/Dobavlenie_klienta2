@@ -1,0 +1,29 @@
+# ===== Systemd сервис полной синхронизации заказов ИС → сайт =====
+# Файл: /etc/systemd/system/beauty-order-sync.service
+#
+# Фоновый процесс отправляет на bukva-a.ru полные снимки изменённых
+# заказов из SiteOrderSyncJob. Запускается отдельно от Daphne, чтобы
+# HTTP-запрос к сайту и повторы при ошибках не задерживали менеджера.
+
+[Unit]
+Description=Beauty Print order sync worker
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=root
+Group=www-data
+WorkingDirectory=/var/www/www-root/data/www/beauty-print.ru
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/var/www/www-root/data/www/beauty-print.ru/venv/bin/python manage.py sync_orders_to_site
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillMode=mixed
+MemoryHigh=250M
+MemoryMax=400M
+MemorySwapMax=200M
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
