@@ -22,7 +22,10 @@ from django.db.models import F
 from django.utils import timezone
 
 from orders.models import Order
-from orders.services import build_product_properties_text
+from orders.services import (
+    build_product_properties_text,
+    build_product_size_text,
+)
 
 from .models import (
     SiteOrderLine,
@@ -56,6 +59,36 @@ def _money(value):
 
 def _text(value):
     return '' if value is None else str(value)
+
+
+def _ensure_product_size_line(property_text, size_line):
+    """
+    Добавляет строку «Размер» в уже сохранённое описание изделия.
+
+    Строку ставим после «Печать» (или после «Тираж», если печати нет),
+    чтобы не менять остальные характеристики. Если размер уже есть —
+    ничего не делаем.
+    """
+    if not property_text or not size_line or 'Размер:' in property_text:
+        return property_text
+
+    parts = property_text.split('<br>')
+    for marker in ('Печать:', 'Тираж:'):
+        for index, part in enumerate(parts):
+            if marker in part:
+                parts.insert(index + 1, size_line)
+                return '<br>'.join(parts)
+
+    for index, part in enumerate(parts):
+        if 'Масса:' in part:
+            parts.insert(index, size_line)
+            return '<br>'.join(parts)
+
+    if parts and parts[-1] == '':
+        parts.insert(len(parts) - 1, size_line)
+    else:
+        parts.append(size_line)
+    return '<br>'.join(parts)
 
 
 def _product_code(product):
@@ -385,6 +418,11 @@ def build_site_order_snapshot(order):
         property_text = _text(product.properties)
         if not property_text:
             property_text = build_product_properties_text(product)
+        else:
+            property_text = _ensure_product_size_line(
+                property_text,
+                build_product_size_text(product),
+            )
 
         items.append({
             'line_uid': line.line_uid,

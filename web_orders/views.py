@@ -4082,6 +4082,7 @@ def api_update_site_status(request, order_id):
 # ============================================================================
 
 @csrf_exempt
+@transaction.atomic
 def api_site_update_customer_type(request):
     """
     POST /web-orders/api/site/customer-type/
@@ -4193,6 +4194,11 @@ def api_site_update_customer_type(request):
     # старое «Оплата картой по ссылке», хотя он выбрал «Оплата по счёту».
     payment_name = (data.get('payment_name') or '').strip()
 
+    # Реквизиты клиент может изменить в той же модалке оплаты. Старый
+    # вариант сайта это поле не присылал — если ключа нет, не затираем.
+    requisites_provided = 'requisites' in data
+    site_requisites = (data.get('requisites') or '').strip()
+
     changed = False
 
     # Меняем только если действительно изменилось — лишняя запись
@@ -4204,6 +4210,14 @@ def api_site_update_customer_type(request):
     if payment_name and order.payment_name != payment_name[:255]:
         order.payment_name = payment_name[:255]
         changed = True
+
+    if requisites_provided:
+        target_requisites = (
+            site_requisites if customer_type == 'yur' else ''
+        )
+        if (order.requisites or '') != target_requisites:
+            order.requisites = target_requisites
+            changed = True
 
     # Связанный заказ ИС: клиентское действие должно изменить и его,
     # иначе полная синхронизация вернёт сайту прежние тип плательщика
@@ -4240,6 +4254,17 @@ def api_site_update_customer_type(request):
             order_update_fields.append('updated_at')
             linked_order.save(update_fields=order_update_fields)
             linked_changed = True
+
+        # Реквизиты клиента хранятся и в карточке заказа (web_order),
+        # и в его юрлице. Обновляем оба места, чтобы полная синхронизация
+        # и карточка ИС показывали введённые клиентом данные.
+        if (new_payer_type == 'legal' and requisites_provided
+                and linked_order.legal_entity is not None):
+            legal_entity = linked_order.legal_entity
+            if (legal_entity.requisites or '') != site_requisites:
+                legal_entity.requisites = site_requisites
+                legal_entity.save(update_fields=['requisites'])
+                linked_changed = True
 
     # Сначала сохраняем заказ ИС: полный снимок должен читать уже новые
     # плательщика/способ оплаты, даже если workers успеет сработать

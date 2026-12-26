@@ -49,6 +49,52 @@ import math
 from decimal import Decimal
 
 
+def _dimension_text(value):
+    """Размер без лишних нулей: 210.00 → 210, 105.50 → 105.5."""
+    if value is None:
+        return ''
+    try:
+        number = Decimal(str(value))
+    except Exception:
+        return ''
+    if number <= 0:
+        return ''
+    return format(number.normalize(), 'f')
+
+
+def build_product_size_text(product):
+    """
+    Размер первого по счёту печатного компонента изделия.
+
+    Для многостраничного изделия берётся размер готовой страницы
+    (multipage.finished_*); для обычного — размер изделия
+    (vichisliniya.item_*).
+    """
+    component = (
+        product.components
+        .order_by('position', 'id')
+        .first()
+    )
+    if component is None:
+        return ''
+
+    multipage = getattr(component, 'multipage', None)
+    if multipage is not None:
+        width = _dimension_text(multipage.finished_width)
+        height = _dimension_text(multipage.finished_height)
+        if width and height:
+            return 'Размер: %s × %s мм' % (width, height)
+
+    vichisliniya = getattr(component, 'vichisliniya', None)
+    if vichisliniya is not None:
+        width = _dimension_text(vichisliniya.item_width)
+        height = _dimension_text(vichisliniya.item_height)
+        if width and height:
+            return 'Размер: %s × %s мм' % (width, height)
+
+    return ''
+
+
 def build_product_properties_text(product):
     """
     Собирает краткое описание изделия по его текущим параметрам.
@@ -56,7 +102,7 @@ def build_product_properties_text(product):
     Нужно для изделий, у которых поле properties пусто: ручные/изменённые
     изделия не получают текст веб-калькулятора автоматически. Формат и
     порядок строк повторяют build_webcalc_properties:
-    Тираж → Печать → Материал → Ламинация → Скругление/количество → Масса.
+    Тираж → Печать → Размер → Материал → Ламинация → Скругление/количество → Масса.
     """
     from web_calculators.models import (
         WebCalculatorComponentFilm,
@@ -99,6 +145,12 @@ def build_product_properties_text(product):
     multi = len(components) > 1
     props = []
 
+    size_line = build_product_size_text(product)
+    size_value = (
+        size_line[len('Размер: '):]
+        if size_line.startswith('Размер: ') else ''
+    )
+
     for index, component in enumerate(components, start=1):
         prefix = ''
         if multi:
@@ -115,6 +167,13 @@ def build_product_properties_text(product):
             props.append({
                 'name': prefix + 'Печать',
                 'value': COMBO_TEXTS[combo],
+            })
+
+        # Размер — один раз, по первому печатному компоненту.
+        if index == 1 and size_value:
+            props.append({
+                'name': 'Размер',
+                'value': size_value,
             })
 
         if component.paper_id:
