@@ -22,6 +22,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from orders.models import Order
+from orders.services import build_product_properties_text
 
 from .models import (
     SiteOrderLine,
@@ -378,6 +379,13 @@ def build_site_order_snapshot(order):
         if Decimal('0') < discount < Decimal('100'):
             ful_price = total / (Decimal('1') - discount / Decimal('100'))
 
+        # У ручных/изменённых изделий properties часто пусто. Для сайта
+        # собираем краткое описание по текущим параметрам изделия, чтобы
+        # оно не исчезало и отражало актуальные тираж/печать/материал/массу.
+        property_text = _text(product.properties)
+        if not property_text:
+            property_text = build_product_properties_text(product)
+
         items.append({
             'line_uid': line.line_uid,
             'kind': 'product',
@@ -388,7 +396,7 @@ def build_site_order_snapshot(order):
             'ful_price': _money(ful_price),
             'discount': _money(discount),
             'total_price': _money(total),
-            'property': _text(product.properties),
+            'property': property_text,
         })
         goods_total += total
 

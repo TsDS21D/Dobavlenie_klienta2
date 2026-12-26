@@ -16,7 +16,7 @@
 """
 
 # ===== СТАНДАРТНЫЕ ИМПОРТЫ =====
-from decimal import Decimal                              # Точные десятичные числа
+from decimal import Decimal, ROUND_HALF_UP               # Точные десятичные числа
 
 # ===== ИМПОРТЫ DJANGO =====
 from django.db import transaction                        # Атомарность (всё или ничего)
@@ -47,6 +47,143 @@ from .models import (
 
 import math
 from decimal import Decimal
+
+
+def build_product_properties_text(product):
+    """
+    Собирает краткое описание изделия по его текущим параметрам.
+
+    Нужно для изделий, у которых поле properties пусто: ручные/изменённые
+    изделия не получают текст веб-калькулятора автоматически. Формат и
+    порядок строк повторяют build_webcalc_properties:
+    Тираж → Печать → Материал → Ламинация → Скругление/количество → Масса.
+    """
+    from web_calculators.models import (
+        WebCalculatorComponentFilm,
+        WebCalculatorComponentPaper,
+        WebCalculatorComponentWork,
+    )
+    from web_calculators.services import (
+        COMBO_TEXTS,
+        DEFAULT_QUANTITY_LABEL,
+        render_webcalc_properties_text,
+    )
+
+    def customer_material_name(material, relation_model):
+        if material is None:
+            return ''
+        names = (
+            relation_model.objects
+            .filter(material_id=material.id)
+            .exclude(customer_name='')
+            .order_by('id')
+            .values_list('customer_name', flat=True)
+        )
+        for name in names:
+            name = (name or '').strip()
+            if name:
+                return name
+        return material.name or ''
+
+    def mass_text(mass_grams):
+        if not mass_grams:
+            return ''
+        kg = (Decimal(str(mass_grams)) / Decimal('1000')).quantize(
+            Decimal('0.1'), rounding=ROUND_HALF_UP,
+        )
+        return str(kg).replace('.', ',') + ' кг'
+
+    components = list(
+        product.components.all().order_by('position', 'id')
+    )
+    multi = len(components) > 1
+    props = []
+
+    for index, component in enumerate(components, start=1):
+        prefix = ''
+        if multi:
+            name = component.number or ('Компонент %s' % index)
+            prefix = name + ': '
+
+        props.append({
+            'name': prefix + 'Тираж',
+            'value': '%s шт.' % product.circulation,
+        })
+
+        combo = '%s_%s' % (component.print_type, component.printing_mode)
+        if combo in COMBO_TEXTS:
+            props.append({
+                'name': prefix + 'Печать',
+                'value': COMBO_TEXTS[combo],
+            })
+
+        if component.paper_id:
+            paper_name = customer_material_name(
+                component.paper,
+                WebCalculatorComponentPaper,
+            )
+            if paper_name:
+                props.append({
+                    'name': prefix + 'Материал',
+                    'value': paper_name,
+                })
+
+        lamination = getattr(component, 'lamination', None)
+        if lamination is not None and lamination.is_enabled:
+            side_text = (
+                'двусторонняя' if lamination.side == 'duplex'
+                else 'односторонняя'
+            )
+            film_name = customer_material_name(
+                lamination.film,
+                WebCalculatorComponentFilm,
+            )
+            value = (
+                '%s «%s»' % (side_text, film_name)
+                if film_name else side_text
+            )
+            props.append({
+                'name': prefix + 'Ламинация',
+                'value': value,
+            })
+
+        works = list(component.works.all())
+        if any(work.title == 'Скругление углов' for work in works):
+            props.append({
+                'name': prefix + 'Скругление углов',
+                'value': 'да',
+            })
+
+        quantity_by_label = {}
+        for work in works:
+            if not work.work_id or work.quantity <= 1:
+                continue
+            link = (
+                WebCalculatorComponentWork.objects
+                .filter(work_id=work.work_id, show_quantity=True)
+                .order_by('id')
+                .first()
+            )
+            if link is None:
+                continue
+            label = link.quantity_label or DEFAULT_QUANTITY_LABEL
+            quantity_by_label[label] = max(
+                quantity_by_label.get(label, 1),
+                work.quantity,
+            )
+
+        for label, quantity in quantity_by_label.items():
+            props.append({
+                'name': prefix + label,
+                'value': str(quantity),
+            })
+
+    mass = mass_text(product.frozen_total_mass_g)
+    if mass:
+        props.append({'name': 'Масса', 'value': mass})
+
+    return render_webcalc_properties_text(props)
+
 
 def _calculate_final_prices(proschet, discount_percent=None, base_total=None):
     """
