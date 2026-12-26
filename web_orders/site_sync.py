@@ -31,6 +31,7 @@ from .models import (
     SiteOrderLine,
     SiteOrderSyncJob,
     WebOrder,
+    WebOrderItem,
 )
 from .services import (
     SITE_STATUS_LABELS,
@@ -189,6 +190,66 @@ def ensure_current_site_line(order, product=None, order_tovar=None):
         product=product,
         order_tovar=order_tovar,
     )
+
+
+def _ensure_file_upload_item(line, property_text=''):
+    """
+    Создаёт внутреннюю позицию заявки для строки, добавленной в ИС.
+
+    ЛК сайта показывает форму загрузки макета только для позиций
+    WebOrderItem. У новых строк ИС такой позиции нет — создаём её
+    с тем же line_uid, чтобы клиент мог приложить макет. Это не товар
+    каталога Moguta, а служебная запись для файлов и статуса макета.
+    """
+    if line.web_order_item_id:
+        return line.web_order_item
+
+    order = line.order
+    web_order = getattr(order, 'web_order', None)
+    if web_order is None:
+        return None
+
+    product = line.product if line.product_id else None
+    tovar = line.order_tovar if line.order_tovar_id else None
+    if product is None and tovar is None:
+        return None
+
+    if product is not None:
+        name = _text(product.title).strip() or 'Позиция'
+        code = _product_code(product)
+        properties = property_text or _text(product.properties)
+        count = 1
+        price = product.total_price or Decimal('0.00')
+        total_price = product.total_price or Decimal('0.00')
+    else:
+        name = _text(tovar.name).strip() or 'Позиция'
+        code = _text(tovar.article)
+        properties = property_text or _text(tovar.properties)
+        count = int(tovar.quantity or 0)
+        price = tovar.final_price_per_unit
+        total_price = tovar.total_price
+
+    item = WebOrderItem.objects.filter(
+        web_order=web_order,
+        line_uid=line.line_uid,
+    ).first()
+
+    if item is None:
+        item = WebOrderItem.objects.create(
+            web_order=web_order,
+            name=name[:255],
+            properties=properties,
+            line_uid=line.line_uid,
+            code=code[:100],
+            count=count,
+            price=price,
+            property=properties[:500],
+            total_price=total_price,
+        )
+
+    line.web_order_item = item
+    line.save(update_fields=['web_order_item'])
+    return item
 
 
 def transfer_site_line(old_product, new_product):
@@ -424,6 +485,10 @@ def build_site_order_snapshot(order):
                 build_product_size_text(product),
             )
 
+        # Для строк без исходной позиции заявки создаём внутреннюю
+        # позицию, чтобы в ЛК появилась загрузка макета.
+        _ensure_file_upload_item(line, property_text)
+
         items.append({
             'line_uid': line.line_uid,
             'kind': 'product',
@@ -445,6 +510,8 @@ def build_site_order_snapshot(order):
         except Exception:
             final_unit = tovar.price or Decimal('0.00')
         total = tovar.total_price
+        property_text = _text(tovar.properties)
+        _ensure_file_upload_item(line, property_text)
 
         items.append({
             'line_uid': line.line_uid,
@@ -456,7 +523,7 @@ def build_site_order_snapshot(order):
             'ful_price': _money(tovar.price or 0),
             'discount': _money(tovar.discount or 0),
             'total_price': _money(total),
-            'property': _text(tovar.properties),
+            'property': property_text,
         })
         goods_total += total
 

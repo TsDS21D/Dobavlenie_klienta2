@@ -27,7 +27,7 @@ from orders.models import Order, OrderTovar
 from orders.services import add_product_to_order
 from calculator.models_list_proschet import Proschet
 
-from .models import WebOrder, WebOrderItem, SiteOrderStatus
+from .models import WebOrder, WebOrderItem, SiteOrderStatus, SiteOrderLine
 from django.conf import settings
 
 def _normalize_phone(phone):
@@ -402,6 +402,21 @@ def attach_file_to_order(file_obj):
     if order is None:
         # Заказ ещё не создан — файл подхватится при конвертации.
         return
+
+    # Основной путь — соответствие строки заказа сайта. Оно сохраняется
+    # и после замены изделия, поэтому файл попадёт к актуальному Product,
+    # а не к старому коду позиции заявки.
+    line = SiteOrderLine.objects.filter(
+        web_order_item_id=item.id,
+    ).select_related('product', 'order_tovar').first()
+
+    if line is not None:
+        if line.product_id and not line.product.is_deleted:
+            file_obj.order_product = line.product
+            return
+        if line.order_tovar_id and not line.order_tovar.is_deleted:
+            file_obj.order_tovar = line.order_tovar
+            return
 
     code = (item.code or '').strip()
 
