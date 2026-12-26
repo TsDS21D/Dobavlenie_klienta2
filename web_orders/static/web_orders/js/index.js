@@ -186,6 +186,10 @@
             });
     }
 
+    // Другим скриптам того же шаблона (upload.js) нужно обновить список
+    // после смены статуса файла, загрузки или отправки правки.
+    window.webOrdersRefreshSection = refreshSection;
+
     /* ------------------------------------------------------------
        ПОДТВЕРЖДЕНИЕ ЧЕРЕЗ МОДАЛКУ.
 
@@ -665,6 +669,21 @@
             action = 'изменил(а) доставку заявки';
         } else if (payload.event === 'file_added') {
             action = 'приложил макет';
+            kind = 'file';
+        } else if (payload.event === 'file_commented') {
+            action = 'прокомментировал(а) файл';
+            kind = 'file';
+        } else if (payload.event === 'file_comment_deleted') {
+            action = 'удалил(а) комментарий к файлу';
+            kind = 'file';
+        } else if (payload.event === 'file_approved') {
+            action = 'утвердил(а) файл';
+            kind = 'file';
+        } else if (payload.event === 'file_replaced') {
+            action = 'прислал(а) правку';
+            kind = 'file';
+        } else if (payload.event === 'file_status_changed') {
+            action = 'изменил(а) статус файла';
             kind = 'file';
         } else {
             action = 'изменил(а) заявку';

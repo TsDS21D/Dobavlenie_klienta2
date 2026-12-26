@@ -173,16 +173,9 @@
                                                макет или вернуть его на правку. {% endcomment %}
                                             <div class="web-orders-item-status">
                                                 <span class="web-orders-item-status-label">Макет:</span>
-
-                                                <select class="web-orders-item-status-select"
-                                                        data-item-id="{{ item.id }}">
-                                                    {% for status_code, status_label in item.LAYOUT_STATUS_CHOICES %}
-                                                        <option value="{{ status_code }}"
-                                                                {% if item.layout_status == status_code %}selected{% endif %}>
-                                                            {{ status_label }}
-                                                        </option>
-                                                    {% endfor %}
-                                                </select>
+                                                <span class="web-orders-item-status-value web-orders-layout-status--{{ item.computed_layout_status }}">
+                                                    {{ item.computed_layout_manager_label }}
+                                                </span>
                                             </div>
 
                                             {% comment %} ===== ФАЙЛЫ МАКЕТОВ ЭТОЙ ПОЗИЦИИ =====
@@ -224,6 +217,26 @@
 
                                                                 <span class="web-orders-file-date">{{ f.created_at|date:"d.m.Y H:i" }}</span>
 
+                                                                {% if f.is_active %}
+                                                                    <select class="web-orders-file-status-select"
+                                                                            data-file-id="{{ f.id }}"
+                                                                            data-saved="{{ f.status }}"
+                                                                            title="Статус файла">
+                                                                        {% for status_code, status_label in f.manager_status_choices %}
+                                                                            <option value="{{ status_code }}"
+                                                                                    {% if f.status == status_code %}selected{% endif %}>
+                                                                                {{ status_label }}
+                                                                            </option>
+                                                                        {% endfor %}
+                                                                    </select>
+                                                                {% else %}
+                                                                    <span class="web-orders-file-status-replaced">Заменён</span>
+                                                                {% endif %}
+
+                                                                {% if f.approved_by_label %}
+                                                                    <span class="web-orders-file-approved-by">{{ f.approved_by_label }}</span>
+                                                                {% endif %}
+
                                                                 {% comment %} Удаление файла: кнопка есть только в заявке,
                                                                    где менеджер управляет макетами. {% endcomment %}
                                                                 <button type="button"
@@ -236,16 +249,46 @@
                                                                 <div class="web-orders-file-comment">{{ f.comment }}</div>
                                                             {% endif %}
 
+                                                            {% if f.is_active %}
+                                                                <div class="web-orders-file-replace-actions">
+                                                                    <button type="button"
+                                                                            class="web-orders-file-replace-open"
+                                                                            data-file-id="{{ f.id }}">Прислать правку</button>
+                                                                </div>
+                                                                <div class="web-orders-file-replace" hidden>
+                                                                    <input type="file" class="web-orders-replace-file">
+                                                                    <input type="text"
+                                                                           class="web-orders-replace-link"
+                                                                           placeholder="или ссылка на правку">
+                                                                    <input type="text"
+                                                                           class="web-orders-replace-comment"
+                                                                           placeholder="комментарий к правке">
+                                                                    <label class="web-orders-upload-visible-label"
+                                                                           title="Клиент увидит правку в личном кабинете">
+                                                                        <input type="checkbox" class="web-orders-replace-visible" checked>
+                                                                        клиенту
+                                                                    </label>
+                                                                    <button type="button"
+                                                                            class="web-orders-replace-submit"
+                                                                            data-file-id="{{ f.id }}">Отправить правку</button>
+                                                                    <button type="button"
+                                                                            class="web-orders-replace-cancel">Отмена</button>
+                                                                    <span class="web-orders-replace-status"></span>
+                                                                </div>
+                                                            {% endif %}
+
                                                             {% comment %} Комментарии к файлу — диалог клиента
-                                                               и менеджера. Пока выводим все: менеджер должен
-                                                               видеть полную переписку. {% endcomment %}
+                                                               и менеджера. Удалённые клиентом комментарии
+                                                               сохраняются в БД, но в интерфейсе скрыты. {% endcomment %}
                                                             {% for c in f.comments.all %}
+                                                                {% if not c.is_deleted %}
                                                                 <div class="web-orders-file-note">
                                                                     <span class="web-orders-file-note-author">{{ c.get_author_kind_display }}</span>
                                                                     <span class="web-orders-file-note-date">{{ c.created_at|date:"d.m.Y H:i" }}</span>
                                                                     {% if not c.is_client_visible %}<span class="web-orders-file-internal">внутренний</span>{% endif %}
                                                                     <div class="web-orders-file-note-text">{{ c.text }}</div>
                                                                 </div>
+                                                                {% endif %}
                                                             {% endfor %}
 
                                                             {% comment %} Форма ответа на файл. Клиент увидит комментарий,
@@ -280,12 +323,7 @@
                                             {% endcomment %}
                                             <div class="web-orders-item-upload" data-item-id="{{ item.id }}">
                                                 <div class="web-orders-upload-row">
-                                                    <select class="web-orders-upload-kind" title="Тип файла">
-                                                        <option value="layout">Макет</option>
-                                                        <option value="proof">Правка</option>
-                                                        <option value="prepress">От менеджера</option>
-                                                        <option value="other">Другое</option>
-                                                    </select>
+                                                    <span class="web-orders-upload-kind-label">Новый макет</span>
 
                                                     <input type="file" class="web-orders-upload-file" title="Файл">
 

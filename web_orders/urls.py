@@ -68,6 +68,23 @@ urlpatterns = [
         name='api_site_order_upload_token',
     ),
 
+    # Пофайловые действия клиента в ЛК: комментарии и утверждение.
+    path(
+        'api/site/file/<int:file_id>/comment/',
+        views.api_site_file_comment,
+        name='api_site_file_comment',
+    ),
+    path(
+        'api/site/file/<int:file_id>/comment/<int:comment_id>/delete/',
+        views.api_site_file_comment_delete,
+        name='api_site_file_comment_delete',
+    ),
+    path(
+        'api/site/file/<int:file_id>/approve/',
+        views.api_site_file_approve,
+        name='api_site_file_approve',
+    ),
+
     # POST /web-orders/api/order/<id>/confirm-delivery/
     # Менеджер подтверждает цену доставки: клиент видит её без пометки.
     path(
@@ -195,6 +212,16 @@ urlpatterns = [
         'api/file/<int:file_id>/comments/add/',
         views.api_add_file_comment,
         name='api_add_file_comment',
+    ),
+    path(
+        'api/file/<int:file_id>/status/',
+        views.api_set_file_status,
+        name='api_set_file_status',
+    ),
+    path(
+        'api/file/<int:file_id>/replace/',
+        views.api_replace_item_file,
+        name='api_replace_item_file',
     ),
 
     # GET /web-orders/invoices/<id>/download/ — счёт по подписанной ссылке

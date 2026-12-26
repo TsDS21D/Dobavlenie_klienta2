@@ -10,6 +10,7 @@ WebOrder      — входящая заявка (контактные данны
 WebOrderItem  — позиция заявки (товар из корзины Moguta).
 ВСЕ ЗАЯВКИ — МЯГКОЕ УДАЛЕНИЕ (is_deleted), как в orders.
 """
+import builtins
 import uuid
 from decimal import Decimal
 
@@ -503,12 +504,14 @@ class WebOrderItem(models.Model):
     # по отдельности. Один общий статус скрывал бы, что половина готова.
     LAYOUT_NOT_LOADED = 'not_loaded'
     LAYOUT_CHECKING = 'checking'
+    LAYOUT_AWAITING_APPROVAL = 'awaiting_approval'
     LAYOUT_CHECKED = 'checked'
     LAYOUT_ERRORS = 'errors'
 
     LAYOUT_STATUS_CHOICES = [
         (LAYOUT_NOT_LOADED, 'Не загружен'),
         (LAYOUT_CHECKING, 'На проверке'),
+        (LAYOUT_AWAITING_APPROVAL, 'Ожидает вашего утверждения'),
         (LAYOUT_CHECKED, 'Проверен'),
         (LAYOUT_ERRORS, 'Содержит ошибки'),
     ]
@@ -538,6 +541,22 @@ class WebOrderItem(models.Model):
         if self.layout_status != self.LAYOUT_CHECKING:
             self.layout_status = self.LAYOUT_CHECKING
             self.save(update_fields=['layout_status'])
+
+    @builtins.property
+    def computed_layout_status(self):
+        """Статус позиции по актуальным файлам (с legacy-фолбэком)."""
+        from .services import get_item_layout_status
+        return get_item_layout_status(self)
+
+    @builtins.property
+    def computed_layout_label(self):
+        from .services import get_item_layout_label
+        return get_item_layout_label(self.computed_layout_status, 'client')
+
+    @builtins.property
+    def computed_layout_manager_label(self):
+        from .services import get_item_layout_label
+        return get_item_layout_label(self.computed_layout_status, 'manager')
 
     total_price = models.DecimalField(
         verbose_name='Итоговая цена позиции',
@@ -587,12 +606,14 @@ class SiteOrderStatus(models.Model):
     # перейти с Moguta на ИС как источник данных.
     LAYOUT_NOT_LOADED = 'not_loaded'   # макет ещё не присылали
     LAYOUT_CHECKING = 'checking'       # клиент прислал, мы смотрим
+    LAYOUT_AWAITING_APPROVAL = 'awaiting_approval'  # ждём утверждения клиента
     LAYOUT_CHECKED = 'checked'         # проверен, можно печатать
     LAYOUT_ERRORS = 'errors'           # найдены ошибки, нужно переделать
 
     LAYOUT_CHOICES = [
         (LAYOUT_NOT_LOADED, 'Не загружен'),
         (LAYOUT_CHECKING, 'На проверке'),
+        (LAYOUT_AWAITING_APPROVAL, 'Ожидает вашего утверждения'),
         (LAYOUT_CHECKED, 'Проверен'),
         (LAYOUT_ERRORS, 'Содержит ошибки'),
     ]
@@ -767,6 +788,22 @@ class WebOrderItemFile(models.Model):
         (KIND_OTHER, 'Другое'),
     ]
 
+    # --- Статус файла: проверка менеджером или утверждение клиентом ---
+    # Пустая строка — legacy-файл старого заказа: у него индивидуального
+    # статуса ещё не было, позиция продолжает показывать прежний status.
+    STATUS_PENDING = 'pending'
+    STATUS_CHECKED = 'checked'
+    STATUS_ERRORS = 'errors'
+    STATUS_APPROVED = 'approved'
+    STATUS_REPLACED = 'replaced'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Ожидает'),
+        (STATUS_CHECKED, 'Проверен'),
+        (STATUS_ERRORS, 'Содержит ошибки'),
+        (STATUS_APPROVED, 'Утверждён'),
+        (STATUS_REPLACED, 'Заменён'),
+    ]
+
     item = models.ForeignKey(
         WebOrderItem,
         verbose_name='Позиция заявки',
@@ -844,6 +881,65 @@ class WebOrderItemFile(models.Model):
         verbose_name='Виден клиенту',
         default=True,
         help_text='Снимите галочку для внутренних файлов',
+    )
+
+    # --- Статус проверки/утверждения файла ---
+    status = models.CharField(
+        verbose_name='Статус файла',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        blank=True,
+        default='',
+        help_text='Индивидуальный статус файла; пусто — legacy-файл старого заказа',
+    )
+    status_updated_at = models.DateTimeField(
+        verbose_name='Когда изменён статус',
+        null=True,
+        blank=True,
+    )
+    status_updated_by_kind = models.CharField(
+        verbose_name='Кем изменён статус',
+        max_length=10,
+        choices=AUTHOR_CHOICES,
+        blank=True,
+        default='',
+    )
+    status_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name='Сотрудник, изменивший статус',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    approved_at = models.DateTimeField(
+        verbose_name='Когда утверждён',
+        null=True,
+        blank=True,
+    )
+    approved_by_kind = models.CharField(
+        verbose_name='Кто утвердил',
+        max_length=10,
+        choices=AUTHOR_CHOICES,
+        blank=True,
+        default='',
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name='Сотрудник, утвердивший файл',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    replaces = models.ForeignKey(
+        'self',
+        verbose_name='Заменяет файл',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='replaced_by_files',
+        help_text='Заполняется при отправке правки вместо конкретного файла',
     )
 
     # --- Служебная информация о файле (снимок на момент загрузки) ---
@@ -947,6 +1043,68 @@ class WebOrderItemFile(models.Model):
 
         return 0
 
+    @property
+    def is_active(self):
+        return self.status != self.STATUS_REPLACED
+
+    @property
+    def is_final(self):
+        return self.status in (self.STATUS_CHECKED, self.STATUS_APPROVED)
+
+    @property
+    def client_status_label(self):
+        if self.status == self.STATUS_PENDING:
+            if self.author_kind == self.AUTHOR_MANAGER:
+                return 'Ожидает вашего утверждения'
+            return 'На проверке'
+        return {
+            self.STATUS_CHECKED: 'Проверен',
+            self.STATUS_ERRORS: 'Содержит ошибки',
+            self.STATUS_APPROVED: 'Утверждён',
+            self.STATUS_REPLACED: 'Заменён',
+        }.get(self.status, '')
+
+    @property
+    def manager_status_label(self):
+        if self.status == self.STATUS_PENDING:
+            if self.author_kind == self.AUTHOR_MANAGER:
+                return 'Ожидает утверждения клиентом'
+            return 'На проверке'
+        return {
+            self.STATUS_CHECKED: 'Проверен',
+            self.STATUS_ERRORS: 'Содержит ошибки',
+            self.STATUS_APPROVED: 'Утверждён',
+            self.STATUS_REPLACED: 'Заменён',
+        }.get(self.status, '—')
+
+    @property
+    def manager_status_choices(self):
+        if self.author_kind == self.AUTHOR_MANAGER:
+            choices = [
+                (self.STATUS_PENDING, 'Ожидает утверждения клиентом'),
+                (self.STATUS_APPROVED, 'Утверждён'),
+            ]
+        else:
+            choices = [
+                (self.STATUS_PENDING, 'На проверке'),
+                (self.STATUS_CHECKED, 'Проверен'),
+                (self.STATUS_ERRORS, 'Содержит ошибки'),
+            ]
+        if not self.status:
+            choices = [('', '—')] + choices
+        return choices
+
+    @property
+    def approved_by_label(self):
+        if self.status != self.STATUS_APPROVED or not self.approved_by_kind:
+            return ''
+        if self.approved_by_kind == self.AUTHOR_CLIENT:
+            return 'Клиент'
+        if self.approved_by:
+            name = self.approved_by.get_full_name() or self.approved_by.get_username()
+            return 'Менеджер: %s' % name
+        return 'Менеджер'
+
 
 class WebOrderItemFileComment(models.Model):
     """
@@ -991,6 +1149,16 @@ class WebOrderItemFileComment(models.Model):
     is_client_visible = models.BooleanField(
         verbose_name='Виден клиенту',
         default=True,
+    )
+
+    is_deleted = models.BooleanField(
+        verbose_name='Удалён клиентом',
+        default=False,
+    )
+    deleted_at = models.DateTimeField(
+        verbose_name='Когда удалён',
+        null=True,
+        blank=True,
     )
 
     created_at = models.DateTimeField(

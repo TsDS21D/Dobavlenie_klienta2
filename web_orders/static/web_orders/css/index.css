@@ -1052,6 +1052,127 @@
     color: #a07a1e;
 }
 
+.web-orders-item-status-value {
+    color: #33443f;
+    font-weight: 600;
+}
+
+.web-orders-layout-status--checked {
+    color: var(--brand-green, #0b8661);
+}
+
+.web-orders-layout-status--errors {
+    color: #c2453f;
+}
+
+.web-orders-layout-status--checking,
+.web-orders-layout-status--awaiting_approval {
+    color: #a07a1e;
+}
+
+.web-orders-layout-status--not_loaded {
+    color: var(--brand-muted, #8a9a95);
+}
+
+.web-orders-file-status-select {
+    border: 1px solid #dfe9e5;
+    border-radius: 4px;
+    padding: 0.1rem 0.3rem;
+    font-size: 0.74rem;
+    background: #fff;
+    color: #33443f;
+    cursor: pointer;
+}
+
+.web-orders-file-status-replaced {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #8a9a95;
+    border: 1px solid #dfe9e5;
+    border-radius: 3px;
+    padding: 0.05rem 0.3rem;
+}
+
+.web-orders-file-approved-by {
+    font-size: 0.7rem;
+    color: #6d7d78;
+}
+
+.web-orders-file-replace-actions {
+    margin-top: 0.3rem;
+}
+
+.web-orders-file-replace-open,
+.web-orders-replace-submit,
+.web-orders-replace-cancel {
+    border: 1px solid var(--brand-green, #0b8661);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--brand-green, #0b8661);
+    font-size: 0.74rem;
+    padding: 0.2rem 0.5rem;
+    cursor: pointer;
+}
+
+.web-orders-file-replace-open:hover,
+.web-orders-replace-submit:hover {
+    background: var(--brand-green, #0b8661);
+    color: #fff;
+}
+
+.web-orders-replace-cancel {
+    border-color: #dfe9e5;
+    color: #6d7d78;
+}
+
+.web-orders-file-replace {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+    padding: 0.35rem;
+    border: 1px dashed #dcebe4;
+    border-radius: 5px;
+    background: #fff;
+}
+
+.web-orders-file-replace[hidden] {
+    display: none;
+}
+
+.web-orders-file-replace input[type="text"] {
+    min-width: 130px;
+    padding: 0.22rem 0.35rem;
+    border: 1px solid #dfe9e5;
+    border-radius: 4px;
+    font-size: 0.74rem;
+}
+
+.web-orders-file-replace input[type="file"] {
+    font-size: 0.72rem;
+    max-width: 220px;
+}
+
+.web-orders-replace-status {
+    font-size: 0.72rem;
+    color: #6d7d78;
+}
+
+.web-orders-replace-status.is-error {
+    color: #cf3a3a;
+}
+
+.web-orders-upload-kind-label {
+    font-size: 0.72rem;
+    color: #6d7d78;
+    border: 1px solid #dfe9e5;
+    border-radius: 4px;
+    padding: 0.15rem 0.35rem;
+    background: #fff;
+}
+
 /* ==========================================================================
    ОПЛАТА И СЧЁТ ДЛЯ КЛИЕНТА
    ========================================================================== */

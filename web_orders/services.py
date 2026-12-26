@@ -27,7 +27,13 @@ from orders.models import Order, OrderTovar
 from orders.services import add_product_to_order
 from calculator.models_list_proschet import Proschet
 
-from .models import WebOrder, WebOrderItem, SiteOrderStatus, SiteOrderLine
+from .models import (
+    SiteOrderLine,
+    SiteOrderStatus,
+    WebOrder,
+    WebOrderItem,
+    WebOrderItemFile,
+)
 from django.conf import settings
 
 def _normalize_phone(phone):
@@ -973,37 +979,173 @@ def get_site_status_code(web_order):
     # Остался только STATUS_ACCEPTED.
     return 'processing'
 
+CLIENT_LAYOUT_LABELS = {
+    WebOrderItem.LAYOUT_NOT_LOADED: 'Не загружен',
+    WebOrderItem.LAYOUT_CHECKING: 'На проверке',
+    WebOrderItem.LAYOUT_AWAITING_APPROVAL: 'Ожидает вашего утверждения',
+    WebOrderItem.LAYOUT_CHECKED: 'Проверен',
+    WebOrderItem.LAYOUT_ERRORS: 'Содержит ошибки',
+}
+
+MANAGER_LAYOUT_LABELS = {
+    WebOrderItem.LAYOUT_NOT_LOADED: 'Не загружен',
+    WebOrderItem.LAYOUT_CHECKING: 'На проверке',
+    WebOrderItem.LAYOUT_AWAITING_APPROVAL: 'Ожидает утверждения клиентом',
+    WebOrderItem.LAYOUT_CHECKED: 'Проверен',
+    WebOrderItem.LAYOUT_ERRORS: 'Содержит ошибки',
+}
+
+
+def get_item_layout_status(item):
+    """
+    Статус макета изделия по актуальным файлам.
+
+    Файлы с пустым status — legacy: если у позиции нет ни одного нового
+    статуса, продолжаем показывать прежний ручной status. Как только
+    появляется хотя бы один новый статус, старые файлы без статуса
+    считаются ожидающими проверки/утверждения.
+
+    Приоритет: ошибки → ожидает утверждения → на проверке → проверен.
+    """
+    # Внутренние файлы (is_client_visible=False) не влияют на статус,
+    # который видит клиент в ЛК.
+    files = [f for f in item.files.all() if f.is_client_visible]
+    has_new_status = any(f.status for f in files)
+
+    if not has_new_status:
+        return item.layout_status or WebOrderItem.LAYOUT_NOT_LOADED
+
+    active = [f for f in files if f.status != WebOrderItemFile.STATUS_REPLACED]
+    if not active:
+        return WebOrderItem.LAYOUT_NOT_LOADED
+
+    if any(f.status == WebOrderItemFile.STATUS_ERRORS for f in active):
+        return WebOrderItem.LAYOUT_ERRORS
+
+    # Пустой статус у legacy-файла считаем ожидающим: для файла менеджера
+    # это ожидание утверждения клиентом, для файла клиента — проверка.
+    pending = [f for f in active if f.status in ('', WebOrderItemFile.STATUS_PENDING)]
+    if any(f.author_kind == WebOrderItemFile.AUTHOR_MANAGER for f in pending):
+        return WebOrderItem.LAYOUT_AWAITING_APPROVAL
+
+    if any(f.author_kind == WebOrderItemFile.AUTHOR_CLIENT for f in pending):
+        return WebOrderItem.LAYOUT_CHECKING
+
+    if all(
+        f.status in (WebOrderItemFile.STATUS_CHECKED, WebOrderItemFile.STATUS_APPROVED)
+        for f in active
+    ):
+        return WebOrderItem.LAYOUT_CHECKED
+
+    return WebOrderItem.LAYOUT_CHECKING
+
+
+def get_item_layout_label(status, audience='client'):
+    labels = MANAGER_LAYOUT_LABELS if audience == 'manager' else CLIENT_LAYOUT_LABELS
+    return labels.get(status, 'Не загружен')
+
+
 def get_order_layout_status(web_order):
     """
     Сводный статус макета по всем позициям заявки.
 
-    ПРАВИЛА (от старшего к младшему):
-        есть «содержит ошибки»  → «содержит ошибки»;
-        все «проверен»          → «проверен»;
-        есть «на проверке»      → «на проверке»;
-        иначе                   → «не загружен».
-
-    Почему ошибки важнее всего: если хоть один макет нельзя печатать,
-    заказ в работу не пойдёт, и клиент должен это видеть.
-
-    Возвращает None, если у заявки нет позиций — тогда вызывающий код
-    решает сам, что показать.
+    Ошибки важнее всего. Затем — ожидание утверждения (чтобы клиент
+    заметил действие), затем проверка, и только если все изделия
+    проверены — «Проверен». Заменённые версии файлов не учитываются.
     """
-    statuses = list(web_order.items.values_list('layout_status', flat=True))
-
-    if not statuses:
+    items = list(web_order.items.all())
+    if not items:
         return None
+
+    statuses = [get_item_layout_status(item) for item in items]
 
     if WebOrderItem.LAYOUT_ERRORS in statuses:
         return WebOrderItem.LAYOUT_ERRORS
 
-    if all(status == WebOrderItem.LAYOUT_CHECKED for status in statuses):
-        return WebOrderItem.LAYOUT_CHECKED
+    if WebOrderItem.LAYOUT_AWAITING_APPROVAL in statuses:
+        return WebOrderItem.LAYOUT_AWAITING_APPROVAL
 
     if WebOrderItem.LAYOUT_CHECKING in statuses:
         return WebOrderItem.LAYOUT_CHECKING
 
+    if all(status == WebOrderItem.LAYOUT_CHECKED for status in statuses):
+        return WebOrderItem.LAYOUT_CHECKED
+
     return WebOrderItem.LAYOUT_NOT_LOADED
+
+
+def client_can_comment_file(file_obj):
+    """Может ли клиент добавлять/удалять комментарии к файлу."""
+    if not file_obj.is_client_visible or not file_obj.is_active:
+        return False
+
+    if file_obj.status in (WebOrderItemFile.STATUS_CHECKED, WebOrderItemFile.STATUS_APPROVED):
+        return False
+
+    if not file_obj.status:
+        item_files = [
+            f for f in file_obj.item.files.all()
+            if f.is_client_visible
+        ]
+        # Legacy-позиция: прежний ручной статус «Проверен» уже финальный.
+        if not any(f.status for f in item_files):
+            if file_obj.item.layout_status == WebOrderItem.LAYOUT_CHECKED:
+                return False
+
+    return True
+
+
+def client_can_approve_file(file_obj):
+    """Может ли клиент утвердить файл типографии."""
+    return (
+        file_obj.is_client_visible
+        and file_obj.is_active
+        and file_obj.author_kind == WebOrderItemFile.AUTHOR_MANAGER
+        and file_obj.status == WebOrderItemFile.STATUS_PENDING
+    )
+
+
+def set_file_status(file_obj, status, actor_kind, user=None):
+    """
+    Меняет статус файла с проверкой допустимых значений.
+
+    Клиенту разрешено только утвердить файл типографии. Менеджер может
+    менять статусы и после финального, в том числе вернуть утверждение.
+    """
+    if file_obj.status == WebOrderItemFile.STATUS_REPLACED:
+        raise ValueError('Заменённый файл нельзя изменить')
+
+    allowed = {
+        WebOrderItemFile.AUTHOR_CLIENT: {
+            WebOrderItemFile.STATUS_PENDING,
+            WebOrderItemFile.STATUS_CHECKED,
+            WebOrderItemFile.STATUS_ERRORS,
+        },
+        WebOrderItemFile.AUTHOR_MANAGER: {
+            WebOrderItemFile.STATUS_PENDING,
+            WebOrderItemFile.STATUS_APPROVED,
+        },
+    }[file_obj.author_kind]
+
+    if status not in allowed:
+        raise ValueError('Недопустимый статус для этого файла')
+
+    now = timezone.now()
+    fields = ['status', 'status_updated_at', 'status_updated_by_kind', 'status_updated_by']
+
+    file_obj.status = status
+    file_obj.status_updated_at = now
+    file_obj.status_updated_by_kind = actor_kind
+    file_obj.status_updated_by = user if actor_kind == WebOrderItemFile.AUTHOR_MANAGER else None
+
+    if status == WebOrderItemFile.STATUS_APPROVED:
+        file_obj.approved_at = now
+        file_obj.approved_by_kind = actor_kind
+        file_obj.approved_by = user if actor_kind == WebOrderItemFile.AUTHOR_MANAGER else None
+        fields += ['approved_at', 'approved_by_kind', 'approved_by']
+
+    file_obj.save(update_fields=fields)
+    return file_obj
 
 def get_site_status_payload(web_order):
     """

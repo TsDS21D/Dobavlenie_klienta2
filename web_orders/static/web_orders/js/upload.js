@@ -187,6 +187,24 @@
         return value.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
     }
 
+    function getTabId() {
+        return (window.getTabId ? window.getTabId() : '');
+    }
+
+    function refreshWebOrders() {
+        if (typeof window.webOrdersRefreshSection !== 'function') {
+            window.location.reload();
+            return;
+        }
+        var openCardIds = Array.prototype.map.call(
+            document.querySelectorAll('.web-orders-card[open]'),
+            function (el) { return el.getAttribute('data-order-id'); }
+        );
+        window.webOrdersRefreshSection(openCardIds).catch(function () {
+            window.location.reload();
+        });
+    }
+
     document.addEventListener('click', function (event) {
         var button = event.target.closest('.web-orders-upload-btn');
         if (!button) return;
@@ -271,6 +289,7 @@
         xhr.open('POST', url, true);
         xhr.setRequestHeader('X-CSRFToken', getCsrfToken());
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.setRequestHeader('X-Tab-Id', getTabId());
 
         button.disabled = true;
         progressWrap.hidden = false;
@@ -300,36 +319,14 @@
                 status.textContent = 'Файл загружен';
                 window.webOrdersToast('Файл загружен', 'success');
 
-                // Контейнер файлов у позиции существует всегда (см. шаблон),
-                // поэтому вставляем строку прямо в него — без перезагрузки.
-                // ВАЖНО: контейнер файлов — СОСЕД формы загрузки, а не её
-                // потомок. Структура такая:
-                //   .web-orders-item
-                //       .web-orders-item-files   ← список файлов
-                //       .web-orders-item-upload  ← эта форма
-                // Поэтому идём вверх до строки позиции и уже в ней ищем список.
-                var itemRow = wrap.closest('.web-orders-item');
-                var filesWrap = itemRow ? itemRow.querySelector('.web-orders-item-files') : null;
-
-                if (filesWrap) {
-                    filesWrap.appendChild(buildFileNode(data));
-                } else {
-                    // Диагностика: если разметка изменится, это будет видно
-                    // в консоли, а не проявится «молчаливым» отсутствием файла.
-                    console.warn('web-orders: не найден контейнер .web-orders-item-files');
-                }
-
                 // Очищаем поля формы, чтобы случайно не отправить то же дважды.
                 if (fileInput) fileInput.value = '';
                 if (linkInput) linkInput.value = '';
                 if (commentInput) commentInput.value = '';
 
-                // Прячем прогресс через секунду — результат уже в списке.
-                window.setTimeout(function () {
-                    progressWrap.hidden = true;
-                    progressBar.style.width = '0%';
-                }, 1200);
-
+                // Перерисовываем список с сервера: новый файл получает
+                // селектор статуса и собственную форму «Прислать правку».
+                refreshWebOrders();
                 return;
             }
 
@@ -530,6 +527,154 @@
         if (overlay && event.target === overlay) {
             closeDeleteConfirm();
         }
+    });
+
+    // ========================================================================
+    // СТАТУС ФАЙЛА: ПРОВЕРЕН / ОШИБКИ / УТВЕРЖДЁН
+    // ========================================================================
+    document.addEventListener('change', function (event) {
+        var select = event.target.closest('.web-orders-file-status-select');
+        if (!select) return;
+
+        var fileId = select.getAttribute('data-file-id');
+        if (!fileId) return;
+
+        var original = select.getAttribute('data-saved') || '';
+        select.disabled = true;
+
+        var body = new FormData();
+        body.append('status', select.value);
+
+        fetch('/web-orders/api/file/' + fileId + '/status/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': getCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-Tab-Id': getTabId()
+            },
+            body: body
+        })
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+            })
+            .then(function (result) {
+                select.disabled = false;
+                if (!result.ok || !result.data.success) {
+                    select.value = original;
+                    window.webOrdersToast(
+                        (result.data && result.data.error) || 'Не удалось сохранить статус',
+                        'error'
+                    );
+                    return;
+                }
+                window.webOrdersToast(
+                    'Статус файла: ' + result.data.status_label,
+                    'success'
+                );
+                refreshWebOrders();
+            })
+            .catch(function () {
+                select.disabled = false;
+                select.value = original;
+                window.webOrdersToast('Ошибка сети при сохранении статуса', 'error');
+            });
+    });
+
+    // ========================================================================
+    // «ПРИСЛАТЬ ПРАВКУ» ВМЕСТО КОНКРЕТНОГО ФАЙЛА
+    // ========================================================================
+    document.addEventListener('click', function (event) {
+        var openButton = event.target.closest('.web-orders-file-replace-open');
+        if (openButton) {
+            var card = openButton.closest('.web-orders-file');
+            var form = card ? card.querySelector('.web-orders-file-replace') : null;
+            if (form) form.hidden = false;
+            return;
+        }
+
+        var cancelButton = event.target.closest('.web-orders-replace-cancel');
+        if (cancelButton) {
+            var cardToClose = cancelButton.closest('.web-orders-file');
+            var formToClose = cardToClose
+                ? cardToClose.querySelector('.web-orders-file-replace')
+                : null;
+            if (formToClose) formToClose.hidden = true;
+            return;
+        }
+
+        var submitButton = event.target.closest('.web-orders-replace-submit');
+        if (!submitButton) return;
+
+        var fileCard = submitButton.closest('.web-orders-file');
+        var form = fileCard ? fileCard.querySelector('.web-orders-file-replace') : null;
+        if (!fileCard || !form) return;
+
+        var fileId = submitButton.getAttribute('data-file-id');
+        var fileInput = form.querySelector('.web-orders-replace-file');
+        var linkInput = form.querySelector('.web-orders-replace-link');
+        var commentInput = form.querySelector('.web-orders-replace-comment');
+        var visibleCheckbox = form.querySelector('.web-orders-replace-visible');
+        var status = form.querySelector('.web-orders-replace-status');
+
+        var file = fileInput && fileInput.files ? fileInput.files[0] : null;
+        var link = linkInput ? linkInput.value.trim() : '';
+
+        status.className = 'web-orders-replace-status';
+        status.textContent = '';
+
+        if (!file && !link) {
+            status.className = 'web-orders-replace-status is-error';
+            status.textContent = 'Выберите файл или укажите ссылку';
+            return;
+        }
+
+        var body = new FormData();
+        if (file) body.append('file', file);
+        if (link) body.append('link_url', link);
+        if (commentInput) body.append('comment', commentInput.value.trim());
+        if (visibleCheckbox && visibleCheckbox.checked) {
+            body.append('is_client_visible', '1');
+        }
+
+        submitButton.disabled = true;
+        status.textContent = 'Отправка…';
+
+        fetch('/web-orders/api/file/' + fileId + '/replace/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': getCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-Tab-Id': getTabId()
+            },
+            body: body
+        })
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+            })
+            .then(function (result) {
+                submitButton.disabled = false;
+                if (!result.ok || !result.data.success) {
+                    status.className = 'web-orders-replace-status is-error';
+                    status.textContent = (result.data && result.data.error)
+                        || 'Не удалось отправить правку';
+                    return;
+                }
+                window.webOrdersToast('Правка отправлена', 'success');
+                refreshWebOrders();
+            })
+            .catch(function () {
+                submitButton.disabled = false;
+                status.className = 'web-orders-replace-status is-error';
+                status.textContent = 'Ошибка сети';
+            });
     });
 
     // ========================================================================

@@ -3,21 +3,47 @@
 {% if product.layout_files.all %}
     <div class="list-orders-product-files">
         {% for f in product.layout_files.all %}
-            <div class="list-orders-file">
+            <div class="list-orders-file" data-file-id="{{ f.id }}">
                 <span class="list-orders-file-kind"
-                      data-layout-status="{{ f.item.layout_status|default:'' }}">{{ f.get_kind_display }}</span>
+                      data-layout-status="{{ f.item.computed_layout_status|default:'' }}">{{ f.get_kind_display }}</span>
 
-                {% comment %} Статус макета позиции: меняется вручную, ставим один раз
-                   на позицию (у нескольких файлов это одно и то же поле). {% endcomment %}
+                {% comment %} Статус макета позиции вычисляется по файлам. {% endcomment %}
                 {% if f.item and forloop.first %}
-                    <select class="list-orders-file-layout-status"
-                            data-item-id="{{ f.item.id }}"
-                            title="Статус макета позиции">
-                        {% for code, label in f.item.LAYOUT_STATUS_CHOICES %}
-                            <option value="{{ code }}"
-                                    {% if f.item.layout_status == code %}selected{% endif %}>{{ label }}</option>
+                    <span class="list-orders-file-layout-label">
+                        Макет: {{ f.item.computed_layout_manager_label }}
+                    </span>
+                {% endif %}
+
+                {% if f.is_active %}
+                    <select class="list-orders-file-status-select"
+                            data-file-id="{{ f.id }}"
+                            data-saved="{{ f.status }}"
+                            title="Статус файла">
+                        {% for status_code, status_label in f.manager_status_choices %}
+                            <option value="{{ status_code }}"
+                                    {% if f.status == status_code %}selected{% endif %}>{{ status_label }}</option>
                         {% endfor %}
                     </select>
+                {% else %}
+                    <span class="list-orders-file-status">{{ f.manager_status_label }}</span>
+                {% endif %}
+                {% if f.approved_by_label %}
+                    <span class="list-orders-file-approved-by">{{ f.approved_by_label }}</span>
+                {% endif %}
+
+                {% if f.is_active %}
+                    <button type="button"
+                            class="list-orders-file-replace-open"
+                            data-file-id="{{ f.id }}">Прислать правку</button>
+                    <div class="list-orders-file-replace" hidden>
+                        <input type="file" class="list-orders-file-replace-file">
+                        <input type="text" class="list-orders-file-replace-link" placeholder="или ссылка на правку">
+                        <input type="text" class="list-orders-file-replace-comment" placeholder="комментарий к правке">
+                        <label><input type="checkbox" class="list-orders-file-replace-visible" checked> клиенту</label>
+                        <button type="button" class="list-orders-file-replace-submit" data-file-id="{{ f.id }}">Отправить правку</button>
+                        <button type="button" class="list-orders-file-replace-cancel">Отмена</button>
+                        <span class="list-orders-file-replace-status"></span>
+                    </div>
                 {% endif %}
                 {% if f.file %}
                     <a class="list-orders-file-name"
@@ -41,12 +67,14 @@
                    У каждого — автор, дата и пометка «внутренний», если
                    клиент его не видит. {% endcomment %}
                 {% for c in f.comments.all %}
+                    {% if not c.is_deleted %}
                     <div class="list-orders-file-note">
                         <span class="list-orders-file-note-author">{{ c.get_author_kind_display }}</span>
                         <span class="list-orders-file-note-date">{{ c.created_at|date:"d.m.Y H:i" }}</span>
                         {% if not c.is_client_visible %}<span class="list-orders-file-internal">внутренний</span>{% endif %}
                         <div class="list-orders-file-note-text">{{ c.text }}</div>
                     </div>
+                    {% endif %}
                 {% endfor %}
             </div>
         {% endfor %}

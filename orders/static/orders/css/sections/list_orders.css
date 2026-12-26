@@ -3319,6 +3319,105 @@ select.list-orders-payment-select {
     cursor: default;
 }
 
+.list-orders-file-layout-label {
+    margin-left: 6px;
+    font-size: 0.74rem;
+    color: #6d7d78;
+}
+
+.list-orders-file-status-select {
+    margin-left: 4px;
+    padding: 1px 4px;
+    border: 1px solid #dfe9e5;
+    border-radius: 4px;
+    background: #fff;
+    color: #33443f;
+    font-size: 0.72rem;
+    vertical-align: middle;
+    cursor: pointer;
+}
+
+.list-orders-file-status-select:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.list-orders-file-status {
+    font-size: 0.72rem;
+    color: #8a9a95;
+}
+
+.list-orders-file-approved-by {
+    margin-left: 4px;
+    font-size: 0.7rem;
+    color: #6d7d78;
+}
+
+.list-orders-file-replace-open {
+    margin-left: 6px;
+    padding: 1px 5px;
+    border: 1px solid #0b8661;
+    border-radius: 4px;
+    background: transparent;
+    color: #0b8661;
+    font-size: 0.7rem;
+    cursor: pointer;
+}
+
+.list-orders-file-replace {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+    padding: 0.3rem;
+    border: 1px dashed #dcebe4;
+    border-radius: 5px;
+    background: #fff;
+}
+
+.list-orders-file-replace[hidden] {
+    display: none;
+}
+
+.list-orders-file-replace input[type="text"] {
+    min-width: 120px;
+    padding: 0.18rem 0.3rem;
+    border: 1px solid #dfe9e5;
+    border-radius: 4px;
+    font-size: 0.72rem;
+}
+
+.list-orders-file-replace input[type="file"] {
+    max-width: 200px;
+    font-size: 0.7rem;
+}
+
+.list-orders-file-replace-submit {
+    padding: 0.2rem 0.5rem;
+    border: 1px solid #0b8661;
+    border-radius: 4px;
+    background: #0b8661;
+    color: #fff;
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+
+.list-orders-file-replace-cancel {
+    padding: 0.2rem 0.5rem;
+    border: 1px solid #dfe9e5;
+    border-radius: 4px;
+    background: transparent;
+    color: #6d7d78;
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+
+.list-orders-file-replace-status {
+    font-size: 0.72rem;
+    color: #a03a35;
+}
+
 /* ===== БЛОК «ОПЛАТА И СЧЁТ» В КАРТОЧКЕ ЗАКАЗА =====
    Показывается только у заказов с сайта. Оформление повторяет
    аналогичный блок в /web-orders/, чтобы картина была одинаковой. */
@@ -3444,7 +3543,8 @@ select.list-orders-payment-select {
     color: #5c6f68;
 }
 
-.list-orders-file-kind[data-layout-status="checking"] {
+.list-orders-file-kind[data-layout-status="checking"],
+.list-orders-file-kind[data-layout-status="awaiting_approval"] {
     background: #fdf6e9;
     border-color: #f2ddb4;
     color: #a8700f;

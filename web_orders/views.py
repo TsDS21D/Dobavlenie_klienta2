@@ -31,8 +31,12 @@ from .models import (
     OrderNumberAllocation,
 )
 from .services import (
+    client_can_approve_file,
+    client_can_comment_file,
     convert_web_order_to_order,
+    get_item_layout_label,
     get_site_status_payload,
+    set_file_status,
     site_payment_name_to_order_method,
 )
 from sroki.services import compute_terms
@@ -194,6 +198,7 @@ def _attach_pending_files(item, cart_token, file_ids, line_uid=''):
             kind=pending.kind,
             # Файл загрузил клиент — так и помечаем.
             author_kind=WebOrderItemFile.AUTHOR_CLIENT,
+            status=WebOrderItemFile.STATUS_PENDING,
             is_client_visible=True,
             original_name=pending.original_name,
             size=pending.size,
@@ -216,6 +221,11 @@ def _attach_pending_files(item, cart_token, file_ids, line_uid=''):
             file_obj.preview_attempts = pending.preview_attempts
 
         file_obj.save()
+        _move_file_comment_to_thread(
+            file_obj,
+            WebOrderItemFile.AUTHOR_CLIENT,
+            is_client_visible=True,
+        )
         pending.delete()
         attached += 1
 
@@ -305,6 +315,51 @@ def _send_web_order_event(event_type, web_order, request, extra=None, actor_name
         # Redis недоступен, соединение оборвалось и т.п. Не роняем
         # основной сценарий (создание/конвертацию заявки) из-за этого.
         pass
+
+
+def _move_file_comment_to_thread(file_obj, author_kind, author=None, is_client_visible=True):
+    """Переносит комментарий, оставленный при загрузке, в переписку файла.
+
+    Новые загрузки должны попадать в пофайловый диалог, чтобы клиент мог
+    удалить свой комментарий до финального статуса. Старые file.comment
+    остаются как есть (legacy).
+    """
+    text = (file_obj.comment or '').strip()
+    if not text:
+        return
+    WebOrderItemFileComment.objects.create(
+        file=file_obj,
+        text=text,
+        author_kind=author_kind,
+        author=author if author_kind == WebOrderItemFile.AUTHOR_MANAGER else None,
+        is_client_visible=is_client_visible,
+    )
+    file_obj.comment = ''
+    file_obj.save(update_fields=['comment'])
+
+
+def _send_file_event(event_type, file_obj, request, extra=None, actor_name=None):
+    """Событие по файлу в /web-orders/ и, если заявка сконвертирована, в /orders/."""
+    web_order = file_obj.item.web_order
+    payload = {
+        'item_id': file_obj.item_id,
+        'file_id': file_obj.id,
+        'file_name': file_obj.display_name,
+        'file_status': file_obj.status,
+        'item_layout_status': file_obj.item.computed_layout_status,
+        'item_layout_label': file_obj.item.computed_layout_manager_label,
+    }
+    if extra:
+        payload.update(extra)
+    _send_web_order_event(event_type, web_order, request, payload, actor_name=actor_name)
+
+    linked_order = getattr(web_order, 'order', None)
+    if linked_order is not None:
+        try:
+            from orders.views import _send_order_event
+            _send_order_event(event_type, linked_order, request, actor_name=actor_name)
+        except Exception:
+            pass
 
 @csrf_exempt  # Запросы с Moguta идут без CSRF-токена
 @require_POST
@@ -1639,7 +1694,9 @@ def api_upload_item_file(request, item_id):
     uploaded = request.FILES.get('file')
     link_url = (request.POST.get('link_url') or '').strip()
     comment = (request.POST.get('comment') or '').strip()
-    kind = request.POST.get('kind') or WebOrderItemFile.KIND_LAYOUT
+    # Новый файл из формы позиции — это «макет». «Правка» отправляется
+    # только через отдельное действие у конкретного файла (replace).
+    kind = WebOrderItemFile.KIND_LAYOUT
     is_client_visible = request.POST.get('is_client_visible') in ('1', 'on', 'true')
 
     # Хотя бы что-то одно должно быть: файл или ссылка.
@@ -1648,11 +1705,6 @@ def api_upload_item_file(request, item_id):
             'success': False,
             'error': 'Приложите файл или укажите ссылку на макет',
         }, status=400)
-
-    # Тип файла — только из списка.
-    valid_kinds = [k for k, _ in WebOrderItemFile.KIND_CHOICES]
-    if kind not in valid_kinds:
-        kind = WebOrderItemFile.KIND_LAYOUT
 
     # Ограничение размера.
     max_size = getattr(settings, 'WEB_ORDER_MAX_FILE_SIZE', 512 * 1024 * 1024)
@@ -1678,6 +1730,7 @@ def api_upload_item_file(request, item_id):
         comment=comment,
         kind=kind,
         author_kind=WebOrderItemFile.AUTHOR_MANAGER,
+        status=WebOrderItemFile.STATUS_PENDING,
         author=request.user,
         is_client_visible=is_client_visible,
     )
@@ -1724,6 +1777,14 @@ def api_upload_item_file(request, item_id):
         attach_file_to_order(file_obj)
 
     file_obj.save()
+    _move_file_comment_to_thread(
+        file_obj,
+        WebOrderItemFile.AUTHOR_MANAGER,
+        request.user,
+        is_client_visible=file_obj.is_client_visible,
+    )
+
+    _send_file_event('file_added', file_obj, request)
 
     return JsonResponse({
         'success': True,
@@ -1740,6 +1801,8 @@ def api_upload_item_file(request, item_id):
         'kind': file_obj.kind,
         'kind_display': file_obj.get_kind_display(),
         'author_kind_display': file_obj.get_author_kind_display(),
+        'status': file_obj.status,
+        'status_label': file_obj.manager_status_label,
         'comment': file_obj.comment,
         'created_at': timezone.localtime(file_obj.created_at).strftime('%d.%m.%Y %H:%M'),
     }, status=201)
@@ -1805,6 +1868,158 @@ def api_add_file_comment(request, file_id):
         'author_kind_display': comment.get_author_kind_display(),
         'is_client_visible': comment.is_client_visible,
         'created_at': timezone.localtime(comment.created_at).strftime('%d.%m.%Y %H:%M'),
+    }, status=201)
+
+
+@login_required(login_url='/login/')
+@require_POST
+def api_set_file_status(request, file_id):
+    """POST /web-orders/api/file/<id>/status/ — статус файла менеджером."""
+    file_obj = get_object_or_404(WebOrderItemFile, pk=file_id)
+    status = (request.POST.get('status') or '').strip()
+
+    try:
+        set_file_status(
+            file_obj,
+            status,
+            WebOrderItemFile.AUTHOR_MANAGER,
+            request.user,
+        )
+    except ValueError as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=400)
+
+    _send_file_event('file_status_changed', file_obj, request)
+
+    return JsonResponse({
+        'success': True,
+        'id': file_obj.id,
+        'status': file_obj.status,
+        'status_label': file_obj.manager_status_label,
+        'approved_by': file_obj.approved_by_label,
+        'item_layout_status': file_obj.item.computed_layout_status,
+        'item_layout_label': file_obj.item.computed_layout_manager_label,
+    })
+
+
+@login_required(login_url='/login/')
+@require_POST
+def api_replace_item_file(request, file_id):
+    """
+    POST /web-orders/api/file/<id>/replace/
+
+    Отправляет правку вместо конкретного файла. Старый файл помечается
+    «Заменён» и скрывается от клиента, новый создаётся с ожиданием
+    утверждения. Сами байты старого файла не удаляются.
+    """
+    target = get_object_or_404(WebOrderItemFile, pk=file_id)
+    if not target.is_active:
+        return JsonResponse({
+            'success': False,
+            'error': 'Этот файл уже заменён',
+        }, status=409)
+
+    item = target.item
+    if not item.code and item.name.strip().lower().startswith('доставка'):
+        return JsonResponse({
+            'success': False,
+            'error': 'К позиции «Доставка» файл приложить нельзя',
+        }, status=400)
+
+    uploaded = request.FILES.get('file')
+    link_url = (request.POST.get('link_url') or '').strip()
+    comment = (request.POST.get('comment') or '').strip()
+    is_client_visible = request.POST.get('is_client_visible') in ('1', 'on', 'true')
+
+    if not uploaded and not link_url:
+        return JsonResponse({
+            'success': False,
+            'error': 'Приложите файл или укажите ссылку на правку',
+        }, status=400)
+
+    max_size = getattr(settings, 'WEB_ORDER_MAX_FILE_SIZE', 512 * 1024 * 1024)
+    if uploaded and uploaded.size > max_size:
+        return JsonResponse({
+            'success': False,
+            'error': 'Файл больше %s МБ' % (max_size // (1024 * 1024)),
+        }, status=413)
+
+    allowed_ext = getattr(settings, 'WEB_ORDER_ALLOWED_FILE_EXTENSIONS', [])
+    if uploaded and allowed_ext:
+        ext = os.path.splitext(uploaded.name)[1].lower()
+        if ext not in allowed_ext:
+            return JsonResponse({
+                'success': False,
+                'error': 'Недопустимый тип файла: %s' % ext,
+            }, status=400)
+
+    new_file = WebOrderItemFile(
+        item=item,
+        kind=WebOrderItemFile.KIND_PROOF,
+        author_kind=WebOrderItemFile.AUTHOR_MANAGER,
+        status=WebOrderItemFile.STATUS_PENDING,
+        author=request.user,
+        is_client_visible=is_client_visible,
+        comment=comment,
+        link_url=link_url,
+        replaces=target,
+        order_product=target.order_product,
+        order_tovar=target.order_tovar,
+    )
+
+    if uploaded:
+        new_file.original_name = uploaded.name
+        new_file.size = uploaded.size
+        new_file.content_type = getattr(uploaded, 'content_type', '') or ''
+        new_file.file = uploaded
+        new_file.preview_pending = True
+        new_file.preview_attempts = 0
+
+    if new_file.order_product is None and new_file.order_tovar is None:
+        sibling = (
+            item.files.exclude(order_product__isnull=True).first()
+            or item.files.exclude(order_tovar__isnull=True).first()
+        )
+        if sibling is not None:
+            new_file.order_product = sibling.order_product
+            new_file.order_tovar = sibling.order_tovar
+        else:
+            from .services import attach_file_to_order
+            attach_file_to_order(new_file)
+
+    with transaction.atomic():
+        new_file.save()
+        _move_file_comment_to_thread(
+            new_file,
+            WebOrderItemFile.AUTHOR_MANAGER,
+            request.user,
+            is_client_visible=new_file.is_client_visible,
+        )
+
+        now = timezone.now()
+        target.status = WebOrderItemFile.STATUS_REPLACED
+        target.status_updated_at = now
+        target.status_updated_by_kind = WebOrderItemFile.AUTHOR_MANAGER
+        target.status_updated_by = request.user
+        target.save(update_fields=[
+            'status',
+            'status_updated_at',
+            'status_updated_by_kind',
+            'status_updated_by',
+        ])
+
+    _send_file_event(
+        'file_replaced',
+        new_file,
+        request,
+        {'replaced_file_id': target.id},
+    )
+
+    return JsonResponse({
+        'success': True,
+        'id': new_file.id,
+        'replaced_file_id': target.id,
+        'status': new_file.status,
+        'status_label': new_file.manager_status_label,
     }, status=201)
 
 # ============================================================================
@@ -2916,8 +3131,13 @@ def api_client_files(request):
         items_data = []
 
         for item in order.items.all().order_by('id'):
-            # Только файлы, видимые клиенту.
-            files = item.files.filter(is_client_visible=True).order_by('created_at')
+            # Только актуальные файлы, видимые клиенту.
+            files = (
+                item.files
+                .filter(is_client_visible=True)
+                .exclude(status=WebOrderItemFile.STATUS_REPLACED)
+                .order_by('created_at')
+            )
 
             # Позиции БЕЗ файлов тоже нужны клиенту: именно к ним он
             # прикладывает первый макет из ЛК. Поэтому continue убран —
@@ -2926,8 +3146,11 @@ def api_client_files(request):
             files_data = []
 
             for file_obj in files:
-                # Только комментарии, видимые клиенту.
-                comments = file_obj.comments.filter(is_client_visible=True).order_by('created_at')
+                # Только комментарии, видимые клиенту и не удалённые им.
+                comments = file_obj.comments.filter(
+                    is_client_visible=True,
+                    is_deleted=False,
+                ).order_by('created_at')
 
                 # Подписанная ссылка на скачивание: клик ведёт прямо в ИС,
                 # токен живёт 1 час и действует только на этот файл.
@@ -2961,19 +3184,20 @@ def api_client_files(request):
                     'preview_pending': bool(file_obj.preview_pending),
                     'preview_status_url': preview_status_path,
                     'kind': file_obj.get_kind_display(),
+                    'link_url': file_obj.link_url or '',
+                    'author_kind': file_obj.author_kind,
+                    'author_label': (
+                        'Из типографии'
+                        if file_obj.author_kind == WebOrderItemFile.AUTHOR_MANAGER
+                        else 'Загрузили вы'
+                    ),
+                    'status': file_obj.status,
+                    'status_label': file_obj.client_status_label,
+                    'can_comment': client_can_comment_file(file_obj),
+                    'can_approve': client_can_approve_file(file_obj),
                     'created_at': timezone.localtime(file_obj.created_at).strftime('%d.%m.%Y %H:%M'),
                     'comments': [
-                        {
-                            # Клиенту показываем «Типография» вместо «Менеджер».
-                            'author': (
-                                'Типография'
-                                if c.author_kind == WebOrderItemFileComment.AUTHOR_MANAGER
-                                else c.get_author_kind_display()
-                            ),
-                            'author_kind': c.author_kind,
-                            'text': c.text,
-                            'created_at': timezone.localtime(c.created_at).strftime('%d.%m.%Y %H:%M'),
-                        }
+                        _client_comment_data(c, file_obj)
                         for c in comments
                     ],
                 })
@@ -3003,6 +3227,8 @@ def api_client_files(request):
                 'line_uid': item.line_uid or '',
                 'upload_token': item_upload_token,
                 'upload_expires_at': item_upload_expires,
+                'layout_status': item.computed_layout_status,
+                'layout_label': item.computed_layout_label,
                 'files': files_data,
             })
 
@@ -3257,6 +3483,9 @@ def _order_file_payload(file_obj):
         'name': file_obj.display_name,
         'size': file_obj.display_size,
         'comment': file_obj.comment,
+        'author_kind': file_obj.author_kind,
+        'status': file_obj.status,
+        'status_label': file_obj.client_status_label,
         'download_url': download_path,
         'preview_url': _item_preview_url(file_obj),
         'preview_pending': bool(file_obj.preview_pending),
@@ -3290,23 +3519,233 @@ def _finish_client_order_file(order, item, file_obj, request):
         attach_file_to_order(file_obj)
 
     file_obj.save()
+    _move_file_comment_to_thread(
+        file_obj,
+        WebOrderItemFile.AUTHOR_CLIENT,
+        is_client_visible=True,
+    )
 
     # Правка от клиента — снова «на проверке», даже если макет был
     # утверждён: файл изменился, проверять заново.
     item.mark_layout_checking()
-    # Сообщаем всем открытым вкладкам /web-orders/, что клиент приложил
-    # правку. Менеджер узнаёт об этом сразу, а не когда сам откроет заявку.
-    _send_web_order_event(
+    # Сообщаем всем открытым вкладкам /web-orders/ и /orders/, что клиент
+    # приложил файл. Менеджер узнаёт об этом сразу.
+    _send_file_event(
         'file_added',
-        order,
+        file_obj,
         request,
-        {
-            'item_id': item.id,
-            'file_name': file_obj.display_name,
-        },
+        {'file_name': file_obj.display_name},
+        actor_name='Клиент',
     )
 
     return _order_file_payload(file_obj)
+
+
+def _client_order_file_from_token(request, file_id):
+    """Проверяет X-Upload-Token и возвращает файл своей позиции."""
+    from .upload_tokens import parse_order_upload_token
+
+    payload = parse_order_upload_token(request.headers.get('X-Upload-Token', ''))
+    if payload is None:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Недействительный или просроченный токен',
+        }, status=403)
+
+    order = WebOrder.objects.filter(
+        moguta_order_number=payload['on'],
+        is_deleted=False,
+    ).first()
+    if order is None:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Заявка не найдена',
+        }, status=404)
+
+    item = WebOrderItem.objects.filter(
+        pk=payload['iid'],
+        web_order=order,
+    ).first()
+    if item is None:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Позиция заявки не найдена',
+        }, status=404)
+
+    file_obj = item.files.filter(
+        pk=file_id,
+        is_client_visible=True,
+    ).first()
+    if file_obj is None:
+        return None, JsonResponse({
+            'success': False,
+            'error': 'Файл не найден',
+        }, status=404)
+
+    return file_obj, None
+
+
+def _client_comment_data(comment, file_obj):
+    can_delete = (
+        comment.author_kind == WebOrderItemFileComment.AUTHOR_CLIENT
+        and client_can_comment_file(file_obj)
+    )
+    return {
+        'id': comment.id,
+        'author': (
+            'Типография'
+            if comment.author_kind == WebOrderItemFileComment.AUTHOR_MANAGER
+            else 'Вы'
+        ),
+        'author_kind': comment.author_kind,
+        'text': comment.text,
+        'created_at': timezone.localtime(comment.created_at).strftime('%d.%m.%Y %H:%M'),
+        'can_delete': can_delete,
+    }
+
+
+def _api_site_file_comment_impl(request, file_id):
+    file_obj, error = _client_order_file_from_token(request, file_id)
+    if error:
+        return error
+
+    if not client_can_comment_file(file_obj):
+        return JsonResponse({
+            'success': False,
+            'error': 'Комментарии к этому файлу закрыты после проверки или утверждения',
+        }, status=409)
+
+    try:
+        data = json.loads(request.body.decode('utf-8')) if request.body else {}
+    except (ValueError, UnicodeDecodeError):
+        data = {}
+    text = (data.get('text') or request.POST.get('text') or '').strip()
+
+    if not text:
+        return JsonResponse({
+            'success': False,
+            'error': 'Комментарий не может быть пустым',
+        }, status=400)
+
+    if len(text) > 5000:
+        return JsonResponse({
+            'success': False,
+            'error': 'Комментарий слишком длинный',
+        }, status=400)
+
+    comment = WebOrderItemFileComment.objects.create(
+        file=file_obj,
+        text=text,
+        author_kind=WebOrderItemFileComment.AUTHOR_CLIENT,
+        is_client_visible=True,
+    )
+
+    _send_file_event(
+        'file_commented',
+        file_obj,
+        request,
+        {'comment_id': comment.id},
+        actor_name='Клиент',
+    )
+
+    return JsonResponse({
+        'success': True,
+        'comment': _client_comment_data(comment, file_obj),
+    }, status=201)
+
+
+def _api_site_file_comment_delete_impl(request, file_id, comment_id):
+    file_obj, error = _client_order_file_from_token(request, file_id)
+    if error:
+        return error
+
+    comment = file_obj.comments.filter(
+        pk=comment_id,
+        author_kind=WebOrderItemFileComment.AUTHOR_CLIENT,
+        is_deleted=False,
+    ).first()
+    if comment is None:
+        return JsonResponse({
+            'success': False,
+            'error': 'Комментарий не найден',
+        }, status=404)
+
+    if not client_can_comment_file(file_obj):
+        return JsonResponse({
+            'success': False,
+            'error': 'После проверки или утверждения файла комментарии удалять нельзя',
+        }, status=409)
+
+    comment.is_deleted = True
+    comment.deleted_at = timezone.now()
+    comment.save(update_fields=['is_deleted', 'deleted_at'])
+
+    _send_file_event(
+        'file_comment_deleted',
+        file_obj,
+        request,
+        {'comment_id': comment.id},
+        actor_name='Клиент',
+    )
+
+    return JsonResponse({'success': True})
+
+
+def _api_site_file_approve_impl(request, file_id):
+    file_obj, error = _client_order_file_from_token(request, file_id)
+    if error:
+        return error
+
+    if not client_can_approve_file(file_obj):
+        return JsonResponse({
+            'success': False,
+            'error': 'Этот файл уже утверждён или не ожидает утверждения',
+        }, status=409)
+
+    set_file_status(
+        file_obj,
+        WebOrderItemFile.STATUS_APPROVED,
+        WebOrderItemFile.AUTHOR_CLIENT,
+    )
+
+    _send_file_event(
+        'file_approved',
+        file_obj,
+        request,
+        actor_name='Клиент',
+    )
+
+    return JsonResponse({
+        'success': True,
+        'status': file_obj.status,
+        'status_label': file_obj.client_status_label,
+        'can_comment': client_can_comment_file(file_obj),
+        'can_approve': client_can_approve_file(file_obj),
+    })
+
+
+@csrf_exempt
+def api_site_file_comment(request, file_id):
+    return _beauty_post_handler(
+        request,
+        lambda req: _api_site_file_comment_impl(req, file_id),
+    )
+
+
+@csrf_exempt
+def api_site_file_comment_delete(request, file_id, comment_id):
+    return _beauty_post_handler(
+        request,
+        lambda req: _api_site_file_comment_delete_impl(req, file_id, comment_id),
+    )
+
+
+@csrf_exempt
+def api_site_file_approve(request, file_id):
+    return _beauty_post_handler(
+        request,
+        lambda req: _api_site_file_approve_impl(req, file_id),
+    )
 
 
 @csrf_exempt
@@ -3385,8 +3824,13 @@ def _api_site_order_upload_impl(request):
 
     file_obj = WebOrderItemFile(
         item=item,
-        kind=WebOrderItemFile.KIND_LAYOUT,
+        kind=(
+            WebOrderItemFile.KIND_PROOF
+            if item.files.exclude(status=WebOrderItemFile.STATUS_REPLACED).exists()
+            else WebOrderItemFile.KIND_LAYOUT
+        ),
         author_kind=WebOrderItemFile.AUTHOR_CLIENT,
+        status=WebOrderItemFile.STATUS_PENDING,
         is_client_visible=True,
         comment=comment,
         link_url=link_url,
@@ -3771,8 +4215,13 @@ def _api_site_order_upload_complete_impl(request):
 
     file_obj = WebOrderItemFile(
         item=item,
-        kind=WebOrderItemFile.KIND_LAYOUT,
+        kind=(
+            WebOrderItemFile.KIND_PROOF
+            if item.files.exclude(status=WebOrderItemFile.STATUS_REPLACED).exists()
+            else WebOrderItemFile.KIND_LAYOUT
+        ),
         author_kind=WebOrderItemFile.AUTHOR_CLIENT,
+        status=WebOrderItemFile.STATUS_PENDING,
         is_client_visible=True,
         comment=session.comment,
         link_url='',

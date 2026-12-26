@@ -1190,6 +1190,12 @@
         if (data.event === 'created') { action = 'создал заказ'; modifierClass = 'proschety-toast-created'; }
         if (data.event === 'deleted') { action = 'удалил заказ'; modifierClass = 'proschety-toast-deleted'; }
         if (data.event === 'updated') { action = 'изменил заказ'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_added') { action = 'приложил файл'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_commented') { action = 'прокомментировал файл'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_comment_deleted') { action = 'удалил комментарий к файлу'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_approved') { action = 'утвердил файл'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_replaced') { action = 'прислал правку к файлу'; modifierClass = 'proschety-toast-updated'; }
+        if (data.event === 'file_status_changed') { action = 'изменил статус файла'; modifierClass = 'proschety-toast-updated'; }
 
         const who = data.actor_username || 'Кто-то';
         const number = data.order_number || '';
