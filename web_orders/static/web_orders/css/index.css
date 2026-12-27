@@ -575,69 +575,38 @@
     white-space: nowrap;
 }
 
-/* Шапка с блоком «В ЛК»: на широких экранах показываем всё, далее
-   постепенно скрываем второстепенное, чтобы статусы и сумма не вылезали. */
+/* На узких экранах шапка переносится по строкам: все бейджи и статусы
+   остаются видимыми. На широких экранах работает фиксированная сетка. */
 @media (max-width: 1600px) {
     .web-orders-card-head {
-        grid-template-columns: 75px minmax(0, 1fr) 84px 420px 90px 18px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 0.25rem;
     }
-    .web-orders-card-date,
-    .web-orders-card-type,
-    .web-orders-card-calc {
-        display: none;
-    }
-}
-
-@media (max-width: 1470px) {
-    .web-orders-card-head {
-        grid-template-columns: 75px minmax(0, 1fr) 420px 90px 18px;
-    }
-    .web-orders-card-site {
-        display: none;
-    }
-}
-
-@media (max-width: 1150px) {
-    .web-orders-card-head {
-        grid-template-columns: 80px 1fr auto auto 18px;
-    }
-    .web-orders-card-site {
-        display: inline;
+    .web-orders-card-client {
+        flex: 1 1 40px;
     }
     .web-orders-card-lk {
-        display: none;
+        flex: 0 1 auto;
+    }
+    .web-orders-card-sum {
+        margin-left: auto;
     }
 }
 
 /* ==================== АДАПТИВ ==================== */
 
-/* Планшеты: колонки шапки сжимаются, второстепенное скрывается. */
+/* Узкие экраны: строка статусов ЛК занимает отдельную строку и при
+   необходимости переносится внутри себя. */
 @media (max-width: 900px) {
-    .web-orders-card-head {
-        /* Осталось: номер · клиент · статус на сайте · сумма · стрелка */
-        grid-template-columns: 80px 1fr auto auto 18px;
-    }
-    /* Дату, тип плательщика и метку «Калькулятор» на планшете скрываем —
-       они второстепенны, а место нужно статусу на сайте и сумме. */
-    .web-orders-card-date,
-    .web-orders-card-type,
-    .web-orders-card-calc {
-        display: none;
+    .web-orders-card-lk {
+        flex: 1 1 100%;
+        white-space: normal;
     }
 }
 
-/* Телефоны: карточка в одну колонку, шапка в две строки. */
+/* Телефоны: карточка в одну колонку. */
 @media (max-width: 600px) {
-    .web-orders-card-head {
-        /* Осталось: номер · статус на сайте · сумма · стрелка */
-        grid-template-columns: 1fr auto auto 18px;
-        row-gap: 0.3rem;
-    }
-    /* Клиент — на всю ширину второй строки. */
-    .web-orders-card-client {
-        grid-column: 1 / -1;
-        order: 5;
-    }
     .web-orders-items-head,
     .web-orders-item {
         grid-template-columns: 1fr 45px 70px 80px;
