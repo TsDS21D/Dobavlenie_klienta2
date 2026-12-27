@@ -117,8 +117,19 @@
 
                                 {% comment %} Статус, который клиент видит в ЛК сайта. Вычисляется в services.get_site_status_code, а не хранится в базе — поэтому не может разойтись с реальностью. Класс с кодом статуса нужен для цвета. {% endcomment %}
                                 <span class="web-orders-card-site web-orders-card-site--{{ order.site_status_info.status }}"
-                                      title="Статус, который клиент видит на сайте">
+                                      title="Статус заказа, который клиент видит в ЛК">
                                     {{ order.site_status_info.status_label }}
+                                </span>
+
+                                {% comment %} Статусы, которые клиент видит в личном кабинете. Берём те же поля, что отдаёт статусный API; для отменённой заявки сайт скрывает макет и оплату. {% endcomment %}
+                                <span class="web-orders-card-lk"
+                                      title="Статусы в ЛК клиента: статус заказа, макет, статус оплаты">
+                                    <span class="web-orders-card-lk-prefix">В ЛК:</span>
+                                    заказ <span class="web-orders-card-lk-value web-orders-card-lk-value--order-{{ order.site_status_info.status }}">{{ order.site_status_info.status_label|lower }}</span>
+                                    {% if order.site_status_info.status != 'cancelled' %}
+                                        · макет <span class="web-orders-card-lk-value web-orders-card-lk-value--layout-{{ order.site_status_info.layout }}">{{ order.site_status_info.layout_label|lower }}</span>
+                                        · статус оплаты <span class="web-orders-card-lk-value web-orders-card-lk-value--pay-{{ order.site_status_info.pay }}">{{ order.site_status_info.pay_label|lower }}</span>
+                                    {% endif %}
                                 </span>
 
                                 <span class="web-orders-card-sum">

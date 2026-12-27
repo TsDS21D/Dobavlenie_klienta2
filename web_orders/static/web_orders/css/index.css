@@ -143,17 +143,17 @@
        даже если номер или имя короче/длиннее. */
     display: grid;
     /* Колонки: номер · дата · клиент · плательщик · калькулятор ·
-       статус на сайте · сумма · стрелка. */
+       статус заказа · статусы в ЛК · сумма · стрелка. */
     /* Ширины фиксированные, а не auto: иначе колонки подстраиваются под текст
        («Физ. лицо» / «Юр. лицо», «В работе» / «В обработке») и в разных
        карточках стоят на разной высоте — столбцы «прыгают».
        Последняя колонка 18px — стрелка, крестик удаления стоит абсолютно. */
-    grid-template-columns: 90px 110px 1fr 92px 92px 118px 100px 18px;
+    grid-template-columns: 75px 100px minmax(0, 1fr) 70px 82px 84px 420px 90px 18px;
     align-items: center;
-    gap: 0.8rem;
+    gap: 0.25rem;
 
     /* Справа резервируем место под крестик удаления: он абсолютный
-       и в сетку не входит. Иначе 9-й элемент grid выносило во вторую
+       и в сетку не входит. Иначе следующий элемент grid выносило во вторую
        строку, и крестик «прыгал» в зависимости от наличия метки
        «Калькулятор». */
     position: relative;
@@ -298,6 +298,39 @@
     border-color: #ececec;
     color: #888;
 }
+
+/* Статусы, которые клиент видит в личном кабинете, одной компактной
+   строкой. Значения — те же, что отдаёт статусный API сайта. */
+.web-orders-card-lk {
+    font-size: 0.6rem;
+    line-height: 1.2;
+    color: var(--brand-muted);
+    white-space: nowrap;
+    justify-self: start;
+}
+
+.web-orders-card-lk-prefix {
+    font-weight: 600;
+}
+
+/* Цвета статуса заказа — как у соответствующего бейджа выше. */
+.web-orders-card-lk-value--order-processing { color: #a8700f; }
+.web-orders-card-lk-value--order-in_work { color: var(--brand-green); }
+.web-orders-card-lk-value--order-delivering { color: #4b5bab; }
+.web-orders-card-lk-value--order-done { color: #5c7a63; }
+.web-orders-card-lk-value--order-cancelled { color: #888; }
+
+/* Цвета статуса макета. */
+.web-orders-card-lk-value--layout-not_loaded { color: #888; }
+.web-orders-card-lk-value--layout-checking,
+.web-orders-card-lk-value--layout-awaiting_approval { color: #a8700f; }
+.web-orders-card-lk-value--layout-checked { color: var(--brand-green); }
+.web-orders-card-lk-value--layout-errors { color: #c0392b; }
+
+/* Цвета статуса оплаты. */
+.web-orders-card-lk-value--pay-paid { color: var(--brand-green); }
+.web-orders-card-lk-value--pay-awaiting_payment { color: #a8700f; }
+.web-orders-card-lk-value--pay-unpaid { color: #888; }
 
 /* Сумма заявки. */
 .web-orders-card-sum {
@@ -540,6 +573,40 @@
     font-size: 0.72rem;
     color: var(--brand-muted);
     white-space: nowrap;
+}
+
+/* Шапка с блоком «В ЛК»: на широких экранах показываем всё, далее
+   постепенно скрываем второстепенное, чтобы статусы и сумма не вылезали. */
+@media (max-width: 1600px) {
+    .web-orders-card-head {
+        grid-template-columns: 75px minmax(0, 1fr) 84px 420px 90px 18px;
+    }
+    .web-orders-card-date,
+    .web-orders-card-type,
+    .web-orders-card-calc {
+        display: none;
+    }
+}
+
+@media (max-width: 1470px) {
+    .web-orders-card-head {
+        grid-template-columns: 75px minmax(0, 1fr) 420px 90px 18px;
+    }
+    .web-orders-card-site {
+        display: none;
+    }
+}
+
+@media (max-width: 1150px) {
+    .web-orders-card-head {
+        grid-template-columns: 80px 1fr auto auto 18px;
+    }
+    .web-orders-card-site {
+        display: inline;
+    }
+    .web-orders-card-lk {
+        display: none;
+    }
 }
 
 /* ==================== АДАПТИВ ==================== */
