@@ -11,8 +11,8 @@
    СТРУКТУРА:
      - шапка: заголовок и общее количество заявок;
      - чипы-счётчики по статусам;
-     - группы по статусам (Новые → В работе → Конвертированы → Отклонены → Ошибка);
-       в самом низу — «Выполненные» (свернутые в архив по 5 последних);
+     - группы по статусам (Новые → В работе → Конвертированы → Ошибка);
+       в самом низу — «Выполненные» и «Отклонена» (по 5 последних, с «Далее»);
      - внутри группы — карточки-аккордеоны на <details>/<summary>.
 
    ПОЧЕМУ <details>/<summary>, а не div + JS:
@@ -534,10 +534,12 @@
                     {% endfor %}
                 </div>
 
-                {% if group.status == 'completed' and group.orders|length < group.count %}
-                    <div class="list-orders-load-more-wrap">
-                        <button type="button" class="list-orders-load-more-btn">Далее</button>
-                    </div>
+                {% if group.status == 'completed' or group.status == 'rejected' %}
+                    {% if group.orders|length < group.count %}
+                        <div class="list-orders-load-more-wrap">
+                            <button type="button" class="list-orders-load-more-btn">Далее</button>
+                        </div>
+                    {% endif %}
                 {% endif %}
             </div>
         {% endif %}

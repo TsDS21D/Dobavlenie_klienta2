@@ -765,8 +765,9 @@ def list_web_orders(request):
 
     ЧТО ПОКАЗЫВАЕТ (первая версия):
         - заявки, сгруппированные по статусам (Новые → В работе →
-          Конвертированы → Отклонены → Ошибка), а внизу — «Выполненные»
-          (сконвертированные, у которых связанный заказ уже выдан);
+          Конвертированы → Ошибка), а внизу — «Выполненные»
+          (сконвертированные, у которых связанный заказ уже выдан)
+          и «Отклонена»;
         - внутри группы — карточки: в свёрнутом виде шапка, по клику
           раскрывается состав заявки.
 
@@ -791,6 +792,9 @@ def list_web_orders(request):
             'id',
             'status',
             'converted_order_id',
+            'cancelled_at',
+            'updated_at',
+            'created_at',
         )
     )
 
@@ -818,6 +822,7 @@ def list_web_orders(request):
 
     active_ids = []
     completed_pairs = []
+    rejected_pairs = []
     for base_order in base_orders:
         linked_order = linked_orders.get(base_order.id)
         if (
@@ -831,14 +836,25 @@ def list_web_orders(request):
                 or linked_order.updated_at
                 or linked_order.created_at,
             ))
+        elif base_order.status == WebOrder.STATUS_REJECTED:
+            # Для клиентской отмены дата есть в cancelled_at; для решения
+            # менеджера — updated_at (отдельного rejected_at в модели нет).
+            rejected_pairs.append((
+                base_order.id,
+                base_order.cancelled_at
+                or base_order.updated_at
+                or base_order.created_at,
+            ))
         else:
             active_ids.append(base_order.id)
 
-    # Сначала самые свежие выполненные. Первая порция — 5, «Далее»
-    # добавляет по 10 (лимит приходит от JS при подгрузке и при
+    # Сначала самые свежие выполненные и отклонённые. Первая порция — 5,
+    # «Далее» добавляет по 10 (лимиты приходят от JS при подгрузке и при
     # перерисовке страницы после WebSocket-событий).
     completed_pairs.sort(key=lambda pair: pair[1], reverse=True)
+    rejected_pairs.sort(key=lambda pair: pair[1], reverse=True)
     completed_total = len(completed_pairs)
+    rejected_total = len(rejected_pairs)
 
     try:
         completed_limit = int(request.GET.get('completed_limit', 5))
@@ -849,7 +865,17 @@ def list_web_orders(request):
     if completed_limit > 1000:
         completed_limit = 1000
 
+    try:
+        rejected_limit = int(request.GET.get('rejected_limit', 5))
+    except (TypeError, ValueError):
+        rejected_limit = 5
+    if rejected_limit < 5:
+        rejected_limit = 5
+    if rejected_limit > 1000:
+        rejected_limit = 1000
+
     completed_page_pairs = completed_pairs[:completed_limit]
+    rejected_page_pairs = rejected_pairs[:rejected_limit]
 
     active_orders = list(
         WebOrder.objects.filter(id__in=active_ids).prefetch_related(
@@ -867,6 +893,17 @@ def list_web_orders(request):
         for order_id, _ in completed_page_pairs
         if order_id in completed_by_id
     ]
+    rejected_by_id = {
+        order.id: order
+        for order in WebOrder.objects.filter(
+            id__in=[order_id for order_id, _ in rejected_page_pairs]
+        ).prefetch_related('items__files__comments')
+    }
+    rejected_orders = [
+        rejected_by_id[order_id]
+        for order_id, _ in rejected_page_pairs
+        if order_id in rejected_by_id
+    ]
 
     # --- Шаг 2. Подготавливаем карточки и раскладываем по статусам ---
     # Шаблон Django не умеет фильтровать список по условию, а тег
@@ -875,7 +912,7 @@ def list_web_orders(request):
     # здесь. Тяжёлые данные (позиции, файлы, комментарии, сайт-статусы)
     # считаем только для показанных карточек.
     by_status = {}
-    for order in active_orders + completed_orders:
+    for order in active_orders + completed_orders + rejected_orders:
         # Пока срок предварительный, пересчитываем его от текущего момента.
         # Подтверждённый менеджером срок helper не трогает; если макет уже
         # проверен и заказ оплачен — фиксирует актуальный срок.
@@ -928,11 +965,8 @@ def list_web_orders(request):
         by_status.setdefault(order.status, []).append(order)
 
     # --- Шаг 3. Готовые группы для шаблона ---
-    # Порядок групп и подписи берём из STATUS_CHOICES модели — это
-    # единственное место, где перечислены статусы. Если завтра добавится
-    # новый статус, достаточно поправить модель: и группы, и счётчики
-    # подхватят его автоматически, шаблон править не придётся.
-    #
+    # Порядок рабочих групп берём из STATUS_CHOICES модели. «Отклонена»
+    # исключена: она уходит в самый низ вместе с «Выполненными».
     # Пустые группы тоже попадают в список — шаблон сам решит, показывать
     # их или скрыть (мы скроем, чтобы не плодить пустые заголовки).
     groups = [
@@ -943,16 +977,23 @@ def list_web_orders(request):
             'count': len(by_status.get(value, [])),
         }
         for value, label in WebOrder.STATUS_CHOICES
+        if value != WebOrder.STATUS_REJECTED
     ]
 
-    # «Выполненные» — всегда в самом низу. В группе хранится общее
-    # количество (для счётчика и кнопки «Далее»), а cards — только
-    # загруженная страница.
+    # «Выполненные» и «Отклонена» — внизу страницы, после рабочих групп.
+    # В каждой группе хранится общее количество (для счётчика и кнопки
+    # «Далее»), а cards — только загруженная страница.
     groups.append({
         'status': 'completed',
         'label': 'Выполненные',
         'orders': completed_orders,
         'count': completed_total,
+    })
+    groups.append({
+        'status': WebOrder.STATUS_REJECTED,
+        'label': 'Отклонена',
+        'orders': rejected_orders,
+        'count': rejected_total,
     })
 
     context = {

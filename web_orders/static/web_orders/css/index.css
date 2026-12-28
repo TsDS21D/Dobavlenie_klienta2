@@ -67,7 +67,7 @@
 .web-orders-chip--new        { background: #f2f9f3; border-color: #cbe9cd; color: #0B8661; }
 .web-orders-chip--processing { background: #faf4ed; border-color: #fdeacc; color: #a8700f; }
 .web-orders-chip--converted  { background: #eaf3f9; border-color: #d3ecfd; color: #2a6fc9; }
-.web-orders-chip--rejected   { background: #f9f9f9; border-color: #ececec; color: #888; }
+.web-orders-chip--rejected   { background: #fdeeee; border-color: #f4d3d3; color: #b06460; }
 .web-orders-chip--error      { background: #fdf1f1; border-color: #f7d5d5; color: #c0392b; }
 .web-orders-chip--completed  { background: #f4f5f5; border-color: #e2e5e6; color: #7f8589; }
 
@@ -120,6 +120,16 @@
     background: #eceeee;
 }
 
+/* Отклонённые — в самом низу, в светло-розовой гамме. */
+.web-orders-group--rejected .web-orders-group-title {
+    color: #a96560;
+}
+
+.web-orders-group--rejected .web-orders-group-count {
+    color: #b06460;
+    background: #f9e2e2;
+}
+
 .web-orders-cards {
     display: flex;
     flex-direction: column;
@@ -150,7 +160,7 @@
 .web-orders-card--new        { background-color: #f2f9f3; border-color: #cbe9cd; }
 .web-orders-card--processing { background-color: #faf4ed; border-color: #fdeacc; }
 .web-orders-card--converted  { background-color: #eaf3f9; border-color: #d3ecfd; }
-.web-orders-card--rejected   { background-color: #f9f9f9; border-color: #ececec; }
+.web-orders-card--rejected   { background-color: #fdf2f2; border-color: #f3d6d6; }
 .web-orders-card--error      { background-color: #fdf1f1; border-color: #f7d5d5; }
 .web-orders-card--completed  { background-color: #f3f4f4; border-color: #e0e3e4; }
 

@@ -146,10 +146,11 @@
     var refreshInFlight = 0;
     var pendingFocusOrderId = null;
 
-    // Сколько выполненных заявок уже загружено. Первая порция — 5,
-    // «Далее» добавляет по 10. Сервер получает это значение через
-    // ?completed_limit=… и отдаёт соответствующее количество карточек.
+    // Сколько выполненных и отклонённых заявок уже загружено. Первая
+    // порция каждой группы — 5, «Далее» добавляет по 10. Сервер получает
+    // эти значения через ?completed_limit=… / ?rejected_limit=… .
     var completedDisplayLimit = 5;
+    var rejectedDisplayLimit = 5;
 
     function focusOrderCard(orderId, shouldScroll) {
         if (!orderId) {
@@ -198,11 +199,19 @@
     function refreshSection(openCardIds) {
         refreshInFlight += 1;
 
-        // Если менеджер уже догрузил выполненные, сохраняем этот лимит
-        // при перерисовке после WebSocket-событий и действий с файлами.
+        // Если менеджер уже догрузил выполненные или отклонённые, сохраняем
+        // эти лимиты при перерисовке после WebSocket-событий и действий
+        // с файлами.
         var refreshUrl = window.location.pathname;
+        var limits = [];
         if (completedDisplayLimit > 5) {
-            refreshUrl += '?completed_limit=' + encodeURIComponent(completedDisplayLimit);
+            limits.push('completed_limit=' + encodeURIComponent(completedDisplayLimit));
+        }
+        if (rejectedDisplayLimit > 5) {
+            limits.push('rejected_limit=' + encodeURIComponent(rejectedDisplayLimit));
+        }
+        if (limits.length) {
+            refreshUrl += '?' + limits.join('&');
         }
 
         return fetch(refreshUrl, {
@@ -454,8 +463,8 @@
     });
 
     /* ------------------------------------------------------------
-       «ДАЛЕЕ» В ГРУППЕ «ВЫПОЛНЕННЫЕ».
-       Сервер отдаёт 5 последних выполненных, а по клику на «Далее»
+       «ДАЛЕЕ» В ГРУППАХ «ВЫПОЛНЕННЫЕ» И «ОТКЛОНЕНА».
+       Сервер отдаёт 5 последних в каждой группе, а по клику на «Далее»
        добавляет ещё 10. Страница перерисовывается тем же refreshSection,
        поэтому открытые карточки не схлопываются.
        ------------------------------------------------------------ */
@@ -464,7 +473,15 @@
         if (!button || button.disabled) {
             return;
         }
-        if (!button.closest('#web-orders-group-completed')) {
+
+        var group = button.closest('.web-orders-group');
+        if (!group) {
+            return;
+        }
+        var groupId = group.id;
+        var isCompleted = groupId === 'web-orders-group-completed';
+        var isRejected = groupId === 'web-orders-group-rejected';
+        if (!isCompleted && !isRejected) {
             return;
         }
 
@@ -475,7 +492,11 @@
         button.disabled = true;
         button.textContent = 'Загрузка...';
 
-        completedDisplayLimit += 10;
+        if (isCompleted) {
+            completedDisplayLimit += 10;
+        } else {
+            rejectedDisplayLimit += 10;
+        }
 
         var openCardIds = Array.prototype.map.call(
             document.querySelectorAll('.web-orders-card[open]'),
@@ -484,10 +505,14 @@
 
         refreshSection(openCardIds).catch(function (err) {
             console.error(err);
-            completedDisplayLimit -= 10;
+            if (isCompleted) {
+                completedDisplayLimit -= 10;
+            } else {
+                rejectedDisplayLimit -= 10;
+            }
             button.disabled = false;
             button.textContent = oldText;
-            showToast('Ошибка загрузки выполненных заявок', 'error');
+            showToast('Ошибка загрузки заявок', 'error');
         });
     });
 
