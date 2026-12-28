@@ -53,6 +53,59 @@ def _preview_base_url():
     ).rstrip('/')
 
 
+def _mark_client_file_attention(web_order):
+    """
+    Отмечает клиентские файлы, которые ждут действия менеджера.
+
+    Файл подсвечивается, если:
+        - его загрузил клиент;
+        - он активен и его статус пустой или «На проверке»;
+        - после его загрузки в этой же позиции не было действия менеджера:
+          смены статуса любого файла, комментария к любому файлу, загрузки
+          нового файла (включая правку).
+
+    Действие менеджера по любой позиции снимает рамку со всех клиентских
+    файлов этой позиции, которые были загружены до него. Новый клиентский
+    файл, загруженный позже, снова получает рамку.
+    """
+    for item in web_order.items.all():
+        files = list(item.files.all())
+
+        last_manager_action = None
+        for file_obj in files:
+            candidates = []
+
+            if file_obj.author_kind == WebOrderItemFile.AUTHOR_MANAGER:
+                candidates.append(file_obj.created_at)
+
+            if (
+                file_obj.status_updated_by_kind == WebOrderItemFile.AUTHOR_MANAGER
+                and file_obj.status_updated_at
+            ):
+                candidates.append(file_obj.status_updated_at)
+
+            for comment in file_obj.comments.all():
+                if comment.author_kind == WebOrderItemFileComment.AUTHOR_MANAGER:
+                    candidates.append(comment.created_at)
+
+            for candidate in candidates:
+                if candidate and (
+                    last_manager_action is None or candidate > last_manager_action
+                ):
+                    last_manager_action = candidate
+
+        for file_obj in files:
+            file_obj.needs_manager_attention = (
+                file_obj.author_kind == WebOrderItemFile.AUTHOR_CLIENT
+                and file_obj.is_active
+                and file_obj.status in ('', WebOrderItemFile.STATUS_PENDING)
+                and (
+                    last_manager_action is None
+                    or file_obj.created_at > last_manager_action
+                )
+            )
+
+
 def _item_preview_url(file_obj):
     """Подписанная ссылка на превью файла позиции (или пустая строка)."""
     if not file_obj.preview:
@@ -717,13 +770,16 @@ def list_web_orders(request):
     # is_deleted=False — в проекте принято «мягкое удаление»: строки физически
     # не удаляются, а помечаются флагом (так же сделано в orders).
     #
-    # prefetch_related('items') — ВАЖНО для производительности: без него
-    # позиции каждой заявки подтягивались бы отдельным запросом к БД прямо
-    # в шаблоне. На 50 заявках это дало бы 51 запрос вместо двух.
+    # prefetch_related('items__files__comments') — ВАЖНО для производительности:
+    # без него позиции, файлы и комментарии каждой заявки подтягивались бы
+    # отдельными запросами к БД прямо в шаблоне. На 50 заявках это дало бы
+    # много лишних запросов вместо нескольких.
     #
     # Порядок сортировки задан в Meta модели (ordering = ['-created_at']),
     # поэтому .order_by() здесь не нужен.
-    orders = WebOrder.objects.filter(is_deleted=False).prefetch_related('items')
+    orders = WebOrder.objects.filter(is_deleted=False).prefetch_related(
+        'items__files__comments'
+    )
 
     # --- Шаг 2. Раскладываем заявки по статусам ---
     # Шаблон Django не умеет фильтровать список по условию, а тег
@@ -777,6 +833,10 @@ def list_web_orders(request):
         # что на /orders/. До конвертации группируем позиции заявки,
         # после конвертации берём реальные изделия и товары заказа.
         order.display_products, order.display_tovary = build_web_order_composition(order)
+
+        # Клиентские файлы, по которым менеджер ещё не сделал действие,
+        # подсвечиваем оранжевой рамкой в карточке.
+        _mark_client_file_attention(order)
 
         by_status.setdefault(order.status, []).append(order)
 

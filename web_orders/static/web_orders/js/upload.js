@@ -417,6 +417,16 @@
                 if (input) input.value = '';
                 status.className = 'web-orders-comment-status is-ok';
                 status.textContent = 'Добавлено';
+
+                // Действие менеджера снимает рамку со всех клиентских
+                // файлов этой позиции.
+                var filesWrap = fileCard.closest('.web-orders-item-files');
+                if (filesWrap) {
+                    filesWrap.querySelectorAll('.web-orders-file--attention').forEach(function (card) {
+                        card.classList.remove('web-orders-file--attention');
+                    });
+                }
+
                 window.webOrdersToast('Комментарий добавлен', 'success');
 
                 window.setTimeout(function () { status.textContent = ''; }, 1500);

@@ -715,6 +715,11 @@
     padding: 0.4rem 0.55rem;
 }
 
+/* Клиентский файл, по которому менеджер ещё не сделал действие. */
+.web-orders-file--attention {
+    border-color: #f0ad4e;
+}
+
 .web-orders-file-head {
     display: flex;
     flex-wrap: wrap;
