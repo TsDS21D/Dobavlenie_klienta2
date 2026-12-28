@@ -126,22 +126,7 @@ orders/templates/orders/sections/_order_rows.html
                          <!-- Доставка + Комментарий (стопкой, во всю ширину) -->
                         <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
-                                 в две строки и раскрытие «Подробно». -->
-                            <div class="list-orders-comment-block">
-                                <div class="list-orders-comment-title">Комментарий</div>
-                                <div class="list-orders-comment-box">
-                                    <span class="list-orders-comment-text editable-cell"
-                                          data-field="comment"
-                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
-                                </div>
-                                <div class="list-orders-comment-toggle-row">
-                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
-                                        <span class="list-orders-toggle-arrow">▼</span>
-                                        <span class="list-orders-toggle-label">Подробно</span>
-                                    </button>
-                                </div>
-                            </div>
+                            {% include "orders/sections/_order_comments.html" %}
 
                             <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
                             <div class="list-orders-delivery-head">
@@ -546,22 +531,7 @@ orders/templates/orders/sections/_order_rows.html
                         <!-- Комментарий + Доставка (в одну строку) -->
                         <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
-                                 в две строки и раскрытие «Подробно». -->
-                            <div class="list-orders-comment-block">
-                                <div class="list-orders-comment-title">Комментарий</div>
-                                <div class="list-orders-comment-box">
-                                    <span class="list-orders-comment-text editable-cell"
-                                          data-field="comment"
-                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
-                                </div>
-                                <div class="list-orders-comment-toggle-row">
-                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
-                                        <span class="list-orders-toggle-arrow">▼</span>
-                                        <span class="list-orders-toggle-label">Подробно</span>
-                                    </button>
-                                </div>
-                            </div>
+                            {% include "orders/sections/_order_comments.html" %}
 
                             <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
                             <div class="list-orders-delivery-head">
@@ -966,22 +936,7 @@ orders/templates/orders/sections/_order_rows.html
                         <!-- Комментарий + Доставка (в одну строку) -->
                         <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
-                                 в две строки и раскрытие «Подробно». -->
-                            <div class="list-orders-comment-block">
-                                <div class="list-orders-comment-title">Комментарий</div>
-                                <div class="list-orders-comment-box">
-                                    <span class="list-orders-comment-text editable-cell"
-                                          data-field="comment"
-                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
-                                </div>
-                                <div class="list-orders-comment-toggle-row">
-                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
-                                        <span class="list-orders-toggle-arrow">▼</span>
-                                        <span class="list-orders-toggle-label">Подробно</span>
-                                    </button>
-                                </div>
-                            </div>
+                            {% include "orders/sections/_order_comments.html" %}
 
                             <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
                             <div class="list-orders-delivery-head">
@@ -1390,22 +1345,7 @@ orders/templates/orders/sections/_order_rows.html
                         <!-- Комментарий + Доставка (в одну строку) -->
                         <div class="list-orders-detail-item list-orders-expanded-comment-delivery{% if not order.is_delivery %} is-delivery-collapsed{% endif %}" style="grid-column: 1 / -1;">
                             
-                            <!-- Комментарий: заголовок, белая карточка-предпросмотр
-                                 в две строки и раскрытие «Подробно». -->
-                            <div class="list-orders-comment-block">
-                                <div class="list-orders-comment-title">Комментарий</div>
-                                <div class="list-orders-comment-box">
-                                    <span class="list-orders-comment-text editable-cell"
-                                          data-field="comment"
-                                          data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
-                                </div>
-                                <div class="list-orders-comment-toggle-row">
-                                    <button type="button" class="list-orders-comment-toggle" title="Подробно">
-                                        <span class="list-orders-toggle-arrow">▼</span>
-                                        <span class="list-orders-toggle-label">Подробно</span>
-                                    </button>
-                                </div>
-                            </div>
+                            {% include "orders/sections/_order_comments.html" %}
 
                             <!-- Доставка — во всю ширину, показывается первой (порядок задаёт CSS) -->
                             <div class="list-orders-delivery-head">

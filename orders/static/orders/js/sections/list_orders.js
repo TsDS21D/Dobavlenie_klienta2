@@ -144,6 +144,7 @@ JavaScript секции «Список заказов» страницы /orders
         document.addEventListener('click',    handleRowClick);
         document.addEventListener('click',    handleCommentToggle);
         document.addEventListener('click',    handleDeliverySectionToggle);
+        document.addEventListener('click',    handleCommentsToggle);
         document.addEventListener('change', handleStatusChange);
         document.addEventListener('dblclick', handlePaymentToggleDblClick);
         document.addEventListener('change', handlePaymentFieldChange);
@@ -3914,6 +3915,20 @@ function handleStatusChange(event) {
         if (!wrapper) return;
 
         wrapper.classList.toggle('is-delivery-collapsed');
+    }
+
+    /**
+     * Клик по стрелке у заголовка «Комментарии» — сворачивает/разворачивает
+     * блок комментариев. Класс is-comments-collapsed прячет тело (CSS).
+     */
+    function handleCommentsToggle(event) {
+        const btn = event.target.closest('.list-orders-comments-toggle');
+        if (!btn) return;
+
+        const block = btn.closest('.list-orders-comment-block');
+        if (!block) return;
+
+        block.classList.toggle('is-comments-collapsed');
     }
 
     /**

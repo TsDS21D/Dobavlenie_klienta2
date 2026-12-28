@@ -41,7 +41,7 @@ def index(request):
     orders = (
         Order.objects
         .filter(is_deleted=False)
-        .select_related('client')
+        .select_related('client', 'web_order')
         # Применяем наше правило: в order.products попадут только активные изделия
         .prefetch_related(Prefetch('products', queryset=active_products))
         .prefetch_related(Prefetch('tovary', queryset=active_tovary))
@@ -467,7 +467,7 @@ def order_detail(request, order_id):
         - селекты для смены клиента, юрлица и сотрудника.
     """
     # --- Находим заказ или 404 ---
-    order = get_object_or_404(Order, pk=order_id)
+    order = get_object_or_404(Order.objects.select_related('client', 'web_order'), pk=order_id)
 
     # --- Загружаем изделия заказа (не удалённые) ---
     # select_related подтягивает связанные справочники одним запросом.
@@ -745,8 +745,9 @@ def api_rows(request):
     Сортировка и фильтр — те же, что в index(): по дате создания (новые
     сверху), без удалённых.
 
-    select_related('client') — подгружаем клиента одним JOIN-запросом,
-    чтобы в шаблоне order.client.name не породил N+1.
+    select_related('client', 'web_order') — подгружаем клиента и заявку
+    с сайта одним JOIN-запросом, чтобы в шаблоне order.client.name и
+    order.web_order.comment не породили N+1.
     """
     # ===== ПАГИНАЦИЯ ВЫДАННЫХ ЗАКАЗОВ =====
     # JS-фронт передаёт ?completed_limit=N. Лимит растёт при клике на «Далее».
@@ -766,7 +767,7 @@ def api_rows(request):
     orders = (
         Order.objects
         .filter(is_deleted=False)
-        .select_related('client')
+        .select_related('client', 'web_order')
         .prefetch_related(Prefetch('products', queryset=active_products))
         .prefetch_related(Prefetch('tovary', queryset=active_tovary))
         .order_by('-created_at')

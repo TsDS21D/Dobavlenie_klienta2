@@ -1704,3 +1704,20 @@
         wrapper.classList.toggle('is-delivery-collapsed');
     });
 })();
+
+/* ==========================================================================
+   КОММЕНТАРИИ: СТРЕЛКА «СВЕРНУТЬ / РАЗВЕРНУТЬ»
+   ==========================================================================
+   Если комментариев нет, блок свёрнут по умолчанию (класс ставит шаблон).
+   Стрелка у заголовка «Комментарии» переключает is-comments-collapsed. */
+(function () {
+    document.addEventListener('click', function (event) {
+        var btn = event.target.closest('.list-orders-comments-toggle');
+        if (!btn) return;
+
+        var block = btn.closest('.list-orders-comment-block');
+        if (!block) return;
+
+        block.classList.toggle('is-comments-collapsed');
+    });
+})();

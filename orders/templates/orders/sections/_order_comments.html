@@ -1,0 +1,32 @@
+{% comment %}
+  Блок «Комментарии» в раскрытой карточке заказа.
+  Внутренний комментарий менеджера (Order.comment) редактируется как раньше;
+  комментарий клиента с сайта (WebOrder.comment) выводится только для чтения.
+  Блок раскрыт по умолчанию, если есть хотя бы один комментарий.
+{% endcomment %}
+<div class="list-orders-comment-block{% if not order.comment and not order.web_order.comment %} is-comments-collapsed{% endif %}">
+    <div class="list-orders-comments-head">
+        <button type="button" class="list-orders-comments-toggle" title="Показать или скрыть комментарии">
+            <span class="list-orders-toggle-arrow">▼</span>
+        </button>
+        <div class="list-orders-comment-title">Комментарии</div>
+    </div>
+    <div class="list-orders-comments-body">
+        <div class="list-orders-comment-group">
+            <div class="list-orders-comment-label">Комментарий</div>
+            <div class="list-orders-comment-box">
+                <span class="list-orders-comment-text editable-cell"
+                      data-field="comment"
+                      data-original-value="{{ order.comment|default:'' }}">{{ order.comment|default:"—" }}</span>
+            </div>
+        </div>
+        {% if order.web_order.comment %}
+            <div class="list-orders-comment-group">
+                <div class="list-orders-comment-label">От клиента</div>
+                <div class="list-orders-comment-box">
+                    <span class="list-orders-comment-text">{{ order.web_order.comment }}</span>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</div>

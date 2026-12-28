@@ -1599,6 +1599,79 @@ select.list-orders-payment-select {
     width: 100%;
 }
 
+/* ==================== КОММЕНТАРИИ (РАСКРЫВАЮЩИЙСЯ БЛОК) ====================
+   Заголовок со стрелкой, как у блока «Доставка». Внутри — внутренний
+   комментарий менеджера и комментарий клиента с сайта. */
+
+.list-orders-comments-head {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+    border-top: 1px dashed #d0d0d0;
+    padding-top: 0.3rem;
+}
+
+.list-orders-comments-head .list-orders-comment-title {
+    border-top: none;
+    padding-top: 0;
+    margin: 0;
+}
+
+.list-orders-comments-head .list-orders-comments-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.45em;
+    padding: 0 0.4rem;
+    font-size: 0.72rem;
+    line-height: 1;
+    background: transparent;
+    border: none;
+    color: #b0b0b0;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.list-orders-comments-head .list-orders-comments-toggle:hover {
+    color: #0B8661;
+    background: #eaf6ef;
+}
+
+.list-orders-comment-block:not(.is-comments-collapsed) .list-orders-comments-head .list-orders-toggle-arrow {
+    transform: rotate(180deg);
+}
+
+.list-orders-comment-block.is-comments-collapsed .list-orders-comments-body {
+    display: none;
+}
+
+.list-orders-comments-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.list-orders-comment-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.list-orders-comment-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #888;
+}
+
+/* В раскрытом блоке комментарии показываются целиком. */
+.list-orders-comments-body .list-orders-comment-text {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+}
+
 /* ==================== КОММЕНТАРИЙ ====================
    Заголовок «Комментарий» — в одном стиле с «Изделия» / «Товары»
    (см. общее правило .list-orders-comment-title ниже). Под ним белая
