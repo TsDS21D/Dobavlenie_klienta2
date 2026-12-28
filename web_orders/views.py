@@ -5037,6 +5037,29 @@ def api_site_update_customer_type(request):
 # СРОКИ ЗАЯВКИ: ПОДТВЕРЖДЕНИЕ, ПЕРЕСЧЁТ, РУЧНОЕ ИЗМЕНЕНИЕ
 # ============================================================================
 
+def _shift_delivery_after_ready(web_order):
+    """
+    Дата доставки — следующий рабочий день после готовности.
+
+    Применяется только при изменении даты готовности и только для заказов
+    с доставкой (не самовывоз).
+    """
+    if (
+        not web_order.ready_datetime
+        or not (web_order.delivery_name or '').strip()
+        or web_order.is_pickup
+    ):
+        return False
+
+    from sroki.services import next_working_day
+    ready_date = timezone.localtime(web_order.ready_datetime).date()
+    new_delivery = next_working_day(ready_date)
+    if web_order.delivery_date == new_delivery:
+        return False
+    web_order.delivery_date = new_delivery
+    return True
+
+
 @login_required(login_url='/login/')
 @require_POST
 def api_web_order_terms(request, order_id):
@@ -5058,8 +5081,9 @@ def api_web_order_terms(request, order_id):
 
     Изменение даты готовности сбрасывает подтверждение готовности;
     изменение даты доставки — подтверждение доставки. Изменение только
-    окна доставки подтверждения не сбрасывает. Автоматический пересчёт
-    не меняет дату/окно доставки; явный — не меняет подтверждённую дату.
+    окна доставки подтверждения не сбрасывает. Если пересчёт меняет дату
+    готовности, дата доставки сдвигается на следующий рабочий день; если
+    готовность осталась прежней, ручная дата доставки сохраняется.
     """
     from sroki.services import compute_terms
     from sroki.models import TermChangeLog
@@ -5090,6 +5114,11 @@ def api_web_order_terms(request, order_id):
                 naive, timezone.get_current_timezone()
             )
 
+        if web_order.ready_datetime != old_ready:
+            _shift_delivery_after_ready(web_order)
+        if web_order.delivery_date != old_delivery:
+            web_order.delivery_date_confirmed = False
+
         web_order.ready_confirmed = True
         web_order.ready_confirmed_at = timezone.now()
         web_order.ready_confirmed_by = request.user
@@ -5116,8 +5145,8 @@ def api_web_order_terms(request, order_id):
         # Пересчитываем срок от текущего момента по тем же правилам, что
         # корзина на сайте. Если макет проверен и заказ оплачен, helper
         # зафиксирует срок; если нет — оставит его предварительным.
-        # Явная кнопка «Пересчитать» может обновить и доставку, но
-        # подтверждённую дату доставки helper не трогает.
+        # Доставка сдвинется только вместе с изменившейся готовностью;
+        # при прежней готовности ручная дата доставки сохраняется.
         from .services import recalculate_web_order_terms
 
         recalculate_web_order_terms(
@@ -5125,7 +5154,6 @@ def api_web_order_terms(request, order_id):
             moment=timezone.now(),
             source='manager',
             freeze_if_ready=True,
-            update_delivery=True,
         )
         if web_order.delivery_date != old_delivery:
             web_order.delivery_date_confirmed = False
@@ -5187,7 +5215,12 @@ def api_web_order_terms(request, order_id):
         # неподтверждённым — менеджер подтвердит его кнопкой. Если
         # поменяли только доставку/окно, подтверждение готовности
         # сохраняем как было.
-        if web_order.ready_datetime != old_ready:
+        ready_changed = web_order.ready_datetime != old_ready
+        if ready_changed:
+            # По правилу доставка идёт следующим рабочим днём после
+            # готовности. Это срабатывает только при изменении готовности:
+            # ручную дату доставки при простом изменении доставки не трогаем.
+            _shift_delivery_after_ready(web_order)
             web_order.ready_confirmed = False
             web_order.ready_confirmed_at = None
             web_order.ready_confirmed_by = None
@@ -5255,7 +5288,10 @@ def api_web_order_terms(request, order_id):
     return JsonResponse({
         'success': True,
         'confirmed': web_order.ready_confirmed,
-        'ready_datetime': web_order.ready_datetime.isoformat() if web_order.ready_datetime else None,
+        'ready_datetime': (
+            timezone.localtime(web_order.ready_datetime).isoformat()
+            if web_order.ready_datetime else None
+        ),
         'delivery_date': web_order.delivery_date.isoformat() if web_order.delivery_date else None,
         'delivery_date_confirmed': web_order.delivery_date_confirmed,
         'delivery_from': web_order.delivery_window_from,

@@ -271,20 +271,30 @@ def sync_order_payment_to_web_order(order):
     return False
 
 
+def _web_order_delivery_terms_shown(web_order):
+    """
+    Сайт показывает срок доставки только для платной доставки с датой.
+
+    Именно под этот случай подбирается общий флаг confirmed: иначе сайт
+    показывал бы подтверждение готовности напротив неподтверждённой даты
+    доставки.
+    """
+    return bool(web_order.delivery_date and (web_order.delivery_cost or 0) > 0)
+
+
 def build_site_terms_payload(web_order):
     """
     Сроки заявки в виде, который понимает сайт.
     Сайт сохраняет их в mg_beauty_terms и показывает в ЛК.
     """
+    local_ready = (
+        timezone.localtime(web_order.ready_datetime)
+        if web_order.ready_datetime else None
+    )
+    delivery_shown = _web_order_delivery_terms_shown(web_order)
     return {
-        'ready_at': (
-            web_order.ready_datetime.isoformat()
-            if web_order.ready_datetime else None
-        ),
-        'ready_date': (
-            web_order.ready_datetime.date().isoformat()
-            if web_order.ready_datetime else None
-        ),
+        'ready_at': local_ready.isoformat() if local_ready else None,
+        'ready_date': local_ready.date().isoformat() if local_ready else None,
         'ready_days': web_order.ready_days,
         'delivery_date': (
             web_order.delivery_date.isoformat()
@@ -292,7 +302,14 @@ def build_site_terms_payload(web_order):
         ),
         'delivery_from': web_order.delivery_window_from,
         'delivery_to': web_order.delivery_window_to,
-        'confirmed': bool(web_order.ready_confirmed),
+        # Сайт хранит один флаг confirmed и применяет его к тому сроку,
+        # который показывает. Для платной доставки это дата доставки.
+        'confirmed': bool(
+            web_order.delivery_date_confirmed
+            if delivery_shown else web_order.ready_confirmed
+        ),
+        'ready_confirmed': bool(web_order.ready_confirmed),
+        'delivery_date_confirmed': bool(web_order.delivery_date_confirmed),
         'source': web_order.terms_source or '',
     }
 
@@ -1172,15 +1189,14 @@ def _web_order_terms_active(web_order):
 
 
 def _stored_web_order_terms_payload(web_order):
+    local_ready = (
+        timezone.localtime(web_order.ready_datetime)
+        if web_order.ready_datetime else None
+    )
+    delivery_shown = _web_order_delivery_terms_shown(web_order)
     return {
-        'ready_at': (
-            web_order.ready_datetime.isoformat()
-            if web_order.ready_datetime else None
-        ),
-        'ready_date': (
-            web_order.ready_datetime.date().isoformat()
-            if web_order.ready_datetime else None
-        ),
+        'ready_at': local_ready.isoformat() if local_ready else None,
+        'ready_date': local_ready.date().isoformat() if local_ready else None,
         'ready_days': web_order.ready_days,
         'delivery_date': (
             web_order.delivery_date.isoformat()
@@ -1188,7 +1204,12 @@ def _stored_web_order_terms_payload(web_order):
         ),
         'window_from': web_order.delivery_window_from,
         'window_to': web_order.delivery_window_to,
-        'confirmed': bool(web_order.ready_confirmed),
+        'confirmed': bool(
+            web_order.delivery_date_confirmed
+            if delivery_shown else web_order.ready_confirmed
+        ),
+        'ready_confirmed': bool(web_order.ready_confirmed),
+        'delivery_date_confirmed': bool(web_order.delivery_date_confirmed),
         'source': web_order.terms_source or '',
         'cutoff_text': '',
     }
@@ -1219,6 +1240,15 @@ def get_web_order_display_terms(web_order, moment=None):
     текущего момента и сопровождается дедлайном. Если менеджер подтвердил
     срок, показываем сохранённые значения без пересчёта.
     """
+    # Если сайт показывает срок доставки, берём именно ручную дату
+    # доставки и её подтверждение. Иначе подтверждение готовности
+    # ошибочно выглядело бы как подтверждение доставки.
+    if _web_order_delivery_terms_shown(web_order):
+        payload = _stored_web_order_terms_payload(web_order)
+        payload['confirmed'] = bool(web_order.delivery_date_confirmed)
+        payload['cutoff_text'] = ''
+        return payload
+
     if web_order.ready_confirmed:
         return _stored_web_order_terms_payload(web_order)
 
@@ -1265,11 +1295,14 @@ def _apply_web_order_terms(
         'terms_updated_at': now,
     }
 
-    # Автоматический пересчёт обновляет только готовность. Дату и окно
-    # доставки не трогаем, чтобы ручной выбор менеджера не откатывался
-    # при каждом обновлении страницы. Явная кнопка «Пересчитать» передаёт
-    # update_delivery=True (и только для неподтверждённой доставки).
+    # Дату и окно доставки обновляем только когда изменилась готовность
+    # (тогда доставка идёт следующим рабочим днём). Если готовность
+    # прежняя, ручной выбор доставки сохраняется.
+    delivery_date_changed = False
     if update_delivery:
+        delivery_date_changed = (
+            web_order.delivery_date != terms['delivery_date']
+        )
         web_values.update({
             'delivery_date': terms['delivery_date'],
             'delivery_window_from': terms['delivery_from'],
@@ -1297,8 +1330,13 @@ def _apply_web_order_terms(
 
     for field, value in web_values.items():
         setattr(web_order, field, value)
+    if delivery_date_changed:
+        web_order.delivery_date_confirmed = False
     if web_changed:
-        web_order.save(update_fields=list(web_values.keys()))
+        web_update_fields = list(web_values.keys())
+        if delivery_date_changed:
+            web_update_fields.append('delivery_date_confirmed')
+        web_order.save(update_fields=web_update_fields)
 
     if order is not None:
         for field, value in web_values.items():
@@ -1314,29 +1352,25 @@ def recalculate_web_order_terms(
     moment=None,
     source='site',
     freeze_if_ready=True,
-    update_delivery=False,
 ):
     """
     Пересчитывает срок заявки от текущего момента, если он не подтверждён.
 
     Если макет проверен и заказ оплачен, срок фиксируется (confirmed=True)
     на моменте этого пересчёта. Подтверждённый менеджером срок не меняется.
-    Доставку автоматический пересчёт не меняет; явная кнопка «Пересчитать»
-    передаёт update_delivery=True, но и тогда подтверждённая дата доставки
-    сохраняется.
+
+    Если пересчёт изменил дату готовности, дата доставки сдвигается на
+    следующий рабочий день. Если дата готовности осталась прежней, дата
+    и окно доставки не трогаются — ручной выбор менеджера сохраняется.
     """
     if web_order.ready_confirmed:
         return False
     if not _web_order_terms_active(web_order):
         return False
 
-    # Явный пересчёт не должен затирать дату доставки, которую менеджер
-    # уже подтвердил вручную. Неподтверждённую доставку пересчитать можно.
-    if update_delivery and web_order.delivery_date_confirmed:
-        update_delivery = False
-
     moment = moment or timezone.now()
     terms = build_web_order_terms_quote(web_order, moment)
+    ready_changed = web_order.ready_datetime != terms['ready_at']
     should_freeze = bool(
         freeze_if_ready
         and _web_order_layout_checked(web_order)
@@ -1348,7 +1382,7 @@ def recalculate_web_order_terms(
         confirmed=should_freeze,
         source=source,
         now=moment,
-        update_delivery=update_delivery,
+        update_delivery=ready_changed,
     )
 
 
@@ -1364,13 +1398,14 @@ def freeze_web_order_terms_if_ready(web_order, moment=None):
 
     moment = moment or timezone.now()
     terms = build_web_order_terms_quote(web_order, moment)
+    ready_changed = web_order.ready_datetime != terms['ready_at']
     return _apply_web_order_terms(
         web_order,
         terms,
         confirmed=True,
         source='site',
         now=moment,
-        update_delivery=False,
+        update_delivery=ready_changed,
     )
 
 
