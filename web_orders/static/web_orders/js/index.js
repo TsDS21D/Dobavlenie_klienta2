@@ -1406,9 +1406,35 @@
             );
         }
 
+        var readyButton = block.querySelector('[data-terms-action="confirm"]');
+        if (readyButton) {
+            readyButton.disabled = !!data.confirmed;
+            readyButton.textContent = data.confirmed
+                ? 'Подтверждено'
+                : 'Подтвердить';
+        }
+
         var delivery = block.querySelector('[data-terms-field="delivery"]');
         if (delivery) {
             delivery.value = data.delivery_date || '';
+            delivery.classList.toggle(
+                'web-orders-terms-input--unconfirmed',
+                !data.delivery_date_confirmed
+            );
+            delivery.classList.toggle(
+                'web-orders-terms-input--confirmed',
+                !!data.delivery_date_confirmed
+            );
+        }
+
+        var deliveryButton = block.querySelector(
+            '[data-terms-action="confirm-delivery"]'
+        );
+        if (deliveryButton) {
+            deliveryButton.disabled = !!data.delivery_date_confirmed;
+            deliveryButton.textContent = data.delivery_date_confirmed
+                ? 'Подтверждено'
+                : 'Подтвердить';
         }
 
         var from = block.querySelector('[data-terms-field="from"]');
@@ -1493,14 +1519,38 @@
             send(confirmBlock, {
                 action: 'confirm',
                 ready_datetime: readyInput ? readyInput.value : ''
-            })
-                .catch(function (error) {
-                    window.alert(error.message);
-                })
-                .finally(function () {
-                    confirmButton.disabled = false;
-                    confirmButton.textContent = oldText;
-                });
+            }).catch(function (error) {
+                window.alert(error.message);
+                confirmButton.disabled = false;
+                confirmButton.textContent = oldText;
+            });
+            return;
+        }
+
+        var deliveryButton = event.target.closest(
+            '[data-terms-action="confirm-delivery"]'
+        );
+        if (deliveryButton) {
+            var deliveryBlock = deliveryButton.closest('.web-orders-terms-block');
+            if (!deliveryBlock) {
+                return;
+            }
+            var deliveryInput = deliveryBlock.querySelector(
+                '[data-terms-field="delivery"]'
+            );
+            var oldDeliveryText = deliveryButton.textContent;
+
+            deliveryButton.disabled = true;
+            deliveryButton.textContent = 'Подтверждение...';
+
+            send(deliveryBlock, {
+                action: 'confirm_delivery',
+                delivery_date: deliveryInput ? deliveryInput.value : ''
+            }).catch(function (error) {
+                window.alert(error.message);
+                deliveryButton.disabled = false;
+                deliveryButton.textContent = oldDeliveryText;
+            });
             return;
         }
     });

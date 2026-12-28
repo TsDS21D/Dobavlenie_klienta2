@@ -60,7 +60,12 @@ def sync_terms_to_web_order(order) -> None:
     web_order.ready_confirmed = order.ready_confirmed
     web_order.ready_confirmed_at = order.ready_confirmed_at
     web_order.ready_confirmed_by = order.ready_confirmed_by
+    old_delivery = web_order.delivery_date
     web_order.delivery_date = order.delivery_date
+    # Изменение даты доставки в /orders/ требует заново подтвердить её
+    # в карточке заявки на /web-orders/.
+    if web_order.delivery_date != old_delivery:
+        web_order.delivery_date_confirmed = False
     web_order.delivery_window_from = order.delivery_window_from
     web_order.delivery_window_to = order.delivery_window_to
     web_order.terms_source = order.terms_source
@@ -86,6 +91,7 @@ def sync_terms_to_web_order(order) -> None:
         'ready_confirmed_at',
         'ready_confirmed_by',
         'delivery_date',
+        'delivery_date_confirmed',
         'delivery_window_from',
         'delivery_window_to',
         'terms_source',

@@ -540,23 +540,7 @@
     color: #fff;
 }
 
-/* Кнопка подтверждения срока готовности — рядом с полем даты. */
-.web-orders-btn--confirm-ready {
-    background: var(--brand-green);
-    border-color: var(--brand-green);
-    color: #fff;
-    white-space: nowrap;
-}
 
-.web-orders-btn--confirm-ready:hover {
-    background: #0a6e51;
-    border-color: #0a6e51;
-}
-
-.web-orders-btn--confirm-ready:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
 
 /* Красная — отклонение (мягкий розовый фон, как модалка удаления). */
 .web-orders-btn--reject {
@@ -1627,17 +1611,20 @@
 
 /* Размер и вид — как у кнопки «Загрузить» в блоке макетов. */
 .web-orders-btn--confirm-delivery,
-.web-orders-btn--confirm-pay {
+.web-orders-btn--confirm-pay,
+.web-orders-btn--confirm-term {
     padding: 0.3rem 0.75rem;
     border: none;
     border-radius: 4px;
     background: var(--brand-green, #0b8661);
     color: #fff;
     font-size: 0.78rem;
+    white-space: nowrap;
 }
 
 .web-orders-btn--confirm-delivery:disabled,
-.web-orders-btn--confirm-pay:disabled {
+.web-orders-btn--confirm-pay:disabled,
+.web-orders-btn--confirm-term:disabled {
     opacity: 0.55;
     cursor: default;
 }

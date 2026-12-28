@@ -1243,26 +1243,38 @@ def get_web_order_display_terms(web_order, moment=None):
     )
 
 
-def _apply_web_order_terms(web_order, terms, confirmed, source, now):
+def _apply_web_order_terms(
+    web_order,
+    terms,
+    confirmed,
+    source,
+    now,
+    update_delivery=True,
+):
     order = _web_order_linked_order(web_order)
     ready_at = terms['ready_at']
     ready_days = terms['days']
-    delivery_date = terms['delivery_date']
-    window_from = terms['delivery_from']
-    window_to = terms['delivery_to']
 
     web_values = {
         'ready_datetime': ready_at,
         'ready_days': ready_days,
-        'delivery_date': delivery_date,
-        'delivery_window_from': window_from,
-        'delivery_window_to': window_to,
         'ready_confirmed': bool(confirmed),
         'ready_confirmed_at': now if confirmed else None,
         'ready_confirmed_by': None,
         'terms_source': source,
         'terms_updated_at': now,
     }
+
+    # Автоматический пересчёт обновляет только готовность. Дату и окно
+    # доставки не трогаем, чтобы ручной выбор менеджера не откатывался
+    # при каждом обновлении страницы. Явная кнопка «Пересчитать» передаёт
+    # update_delivery=True (и только для неподтверждённой доставки).
+    if update_delivery:
+        web_values.update({
+            'delivery_date': terms['delivery_date'],
+            'delivery_window_from': terms['delivery_from'],
+            'delivery_window_to': terms['delivery_to'],
+        })
 
     compare_fields = [
         field for field in web_values
@@ -1297,17 +1309,31 @@ def _apply_web_order_terms(web_order, terms, confirmed, source, now):
     return True
 
 
-def recalculate_web_order_terms(web_order, moment=None, source='site', freeze_if_ready=True):
+def recalculate_web_order_terms(
+    web_order,
+    moment=None,
+    source='site',
+    freeze_if_ready=True,
+    update_delivery=False,
+):
     """
     Пересчитывает срок заявки от текущего момента, если он не подтверждён.
 
     Если макет проверен и заказ оплачен, срок фиксируется (confirmed=True)
     на моменте этого пересчёта. Подтверждённый менеджером срок не меняется.
+    Доставку автоматический пересчёт не меняет; явная кнопка «Пересчитать»
+    передаёт update_delivery=True, но и тогда подтверждённая дата доставки
+    сохраняется.
     """
     if web_order.ready_confirmed:
         return False
     if not _web_order_terms_active(web_order):
         return False
+
+    # Явный пересчёт не должен затирать дату доставки, которую менеджер
+    # уже подтвердил вручную. Неподтверждённую доставку пересчитать можно.
+    if update_delivery and web_order.delivery_date_confirmed:
+        update_delivery = False
 
     moment = moment or timezone.now()
     terms = build_web_order_terms_quote(web_order, moment)
@@ -1322,6 +1348,7 @@ def recalculate_web_order_terms(web_order, moment=None, source='site', freeze_if
         confirmed=should_freeze,
         source=source,
         now=moment,
+        update_delivery=update_delivery,
     )
 
 
@@ -1343,6 +1370,7 @@ def freeze_web_order_terms_if_ready(web_order, moment=None):
         confirmed=True,
         source='site',
         now=moment,
+        update_delivery=False,
     )
 
 

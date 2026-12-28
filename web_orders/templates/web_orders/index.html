@@ -303,8 +303,8 @@
 
                                     {% comment %} ===== СРОКИ ИЗГОТОВЛЕНИЯ И ДОСТАВКИ =====
                                        Считаются приложением sroki. Поля сохраняются
-                                       при изменении; дата готовности подтверждается
-                                       отдельной кнопкой. {% endcomment %}
+                                       при изменении; даты готовности и доставки
+                                       подтверждаются отдельными кнопками. {% endcomment %}
                                     <div class="web-orders-delivery-block web-orders-terms-block"
                                          data-url="{% url 'web_orders:api_web_order_terms' order.id %}">
                                         <div class="web-orders-billing-title">Сроки</div>
@@ -316,8 +316,11 @@
                                                    data-terms-field="ready"
                                                    value="{{ order.ready_datetime|date:'Y-m-d\TH:i' }}">
                                             <button type="button"
-                                                    class="web-orders-btn web-orders-btn--confirm-ready"
-                                                    data-terms-action="confirm">Подтвердить</button>
+                                                    class="web-orders-btn web-orders-btn--confirm-term"
+                                                    data-terms-action="confirm"
+                                                    {% if order.ready_confirmed %}disabled{% endif %}>
+                                                {% if order.ready_confirmed %}Подтверждено{% else %}Подтвердить{% endif %}
+                                            </button>
                                         </div>
 
                                         {% if not order.is_pickup %}
@@ -325,9 +328,16 @@
                                                 <span class="web-orders-billing-label">Доставка</span>
                                                 <span class="web-orders-meta-value">
                                                     <input type="date"
-                                                           class="web-orders-terms-input web-orders-terms-input--date"
+                                                           class="web-orders-terms-input web-orders-terms-input--date{% if order.delivery_date_confirmed %} web-orders-terms-input--confirmed{% else %} web-orders-terms-input--unconfirmed{% endif %}"
                                                            data-terms-field="delivery"
                                                            value="{{ order.delivery_date|date:'Y-m-d' }}">
+
+                                                    <button type="button"
+                                                            class="web-orders-btn web-orders-btn--confirm-term"
+                                                            data-terms-action="confirm-delivery"
+                                                            {% if order.delivery_date_confirmed %}disabled{% endif %}>
+                                                        {% if order.delivery_date_confirmed %}Подтверждено{% else %}Подтвердить{% endif %}
+                                                    </button>
 
                                                     <input type="number" min="0" max="23"
                                                            class="web-orders-terms-input web-orders-terms-input--hour"

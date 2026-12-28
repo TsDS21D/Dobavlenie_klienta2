@@ -210,6 +210,10 @@ class WebOrder(models.Model):
         null=True,
         blank=True,
     )
+    delivery_date_confirmed = models.BooleanField(
+        verbose_name='Дата доставки подтверждена',
+        default=False,
+    )
     delivery_window_from = models.PositiveSmallIntegerField(
         verbose_name='Доставка с (час)',
         null=True,

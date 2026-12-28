@@ -5047,6 +5047,8 @@ def api_web_order_terms(request, order_id):
     Тело JSON:
         {"action": "confirm", "ready_datetime": "2026-12-04T15:00"}
                                                 — подтвердить срок (можно с новой датой);
+        {"action": "confirm_delivery", "delivery_date": "2026-12-07"}
+                                                — подтвердить дату доставки;
         {"action": "recompute"}                — пересчитать по правилам;
         {"action": "manual",
          "ready_datetime": "2026-12-04T15:00",
@@ -5054,9 +5056,10 @@ def api_web_order_terms(request, order_id):
          "delivery_from": 11,
          "delivery_to": 17}                    — поставить вручную.
 
-    Изменение даты готовности сбрасывает подтверждение: менеджер должен
-    подтвердить срок отдельной кнопкой. Изменение только доставки/окна
-    подтверждение готовности не сбрасывает.
+    Изменение даты готовности сбрасывает подтверждение готовности;
+    изменение даты доставки — подтверждение доставки. Изменение только
+    окна доставки подтверждения не сбрасывает. Автоматический пересчёт
+    не меняет дату/окно доставки; явный — не меняет подтверждённую дату.
     """
     from sroki.services import compute_terms
     from sroki.models import TermChangeLog
@@ -5070,6 +5073,7 @@ def api_web_order_terms(request, order_id):
 
     action = (data.get('action') or '').strip()
     old_ready = web_order.ready_datetime
+    old_delivery = web_order.delivery_date
     source = 'manager'
 
     if action == 'confirm':
@@ -5086,26 +5090,34 @@ def api_web_order_terms(request, order_id):
                 naive, timezone.get_current_timezone()
             )
 
-        # Если вместе с подтверждением пришла новая дата готовности,
-        # дата доставки сдвигается на следующий рабочий день — так же,
-        # как при обычном ручном изменении срока.
-        if (
-            web_order.ready_datetime
-            and old_ready != web_order.ready_datetime
-            and bool((web_order.delivery_name or '').strip())
-            and 'самовывоз' not in (web_order.delivery_name or '').lower()
-        ):
-            from sroki.services import next_working_day
-            web_order.delivery_date = next_working_day(web_order.ready_datetime.date())
-
         web_order.ready_confirmed = True
         web_order.ready_confirmed_at = timezone.now()
         web_order.ready_confirmed_by = request.user
+
+    elif action == 'confirm_delivery':
+        raw_delivery = (data.get('delivery_date') or '').strip()
+        if not raw_delivery:
+            return JsonResponse(
+                {'success': False, 'error': 'Укажите дату доставки'},
+                status=400,
+            )
+        try:
+            web_order.delivery_date = timezone.datetime.strptime(
+                raw_delivery, '%Y-%m-%d'
+            ).date()
+        except ValueError:
+            return JsonResponse(
+                {'success': False, 'error': 'Некорректная дата доставки'},
+                status=400,
+            )
+        web_order.delivery_date_confirmed = True
 
     elif action == 'recompute':
         # Пересчитываем срок от текущего момента по тем же правилам, что
         # корзина на сайте. Если макет проверен и заказ оплачен, helper
         # зафиксирует срок; если нет — оставит его предварительным.
+        # Явная кнопка «Пересчитать» может обновить и доставку, но
+        # подтверждённую дату доставки helper не трогает.
         from .services import recalculate_web_order_terms
 
         recalculate_web_order_terms(
@@ -5113,7 +5125,10 @@ def api_web_order_terms(request, order_id):
             moment=timezone.now(),
             source='manager',
             freeze_if_ready=True,
+            update_delivery=True,
         )
+        if web_order.delivery_date != old_delivery:
+            web_order.delivery_date_confirmed = False
 
     elif action == 'manual':
         raw_ready = (data.get('ready_datetime') or '').strip()
@@ -5168,15 +5183,6 @@ def api_web_order_terms(request, order_id):
                 )
             setattr(web_order, model_field, value)
 
-        # Готовность изменили — дата доставки сдвигается на следующий
-        # рабочий день после новой готовности.
-        if web_order.ready_datetime and (
-            bool((web_order.delivery_name or '').strip())
-            and 'самовывоз' not in (web_order.delivery_name or '').lower()
-        ):
-            from sroki.services import next_working_day
-            web_order.delivery_date = next_working_day(web_order.ready_datetime.date())
-
         # Изменение именно даты готовности снова делает срок
         # неподтверждённым — менеджер подтвердит его кнопкой. Если
         # поменяли только доставку/окно, подтверждение готовности
@@ -5185,6 +5191,11 @@ def api_web_order_terms(request, order_id):
             web_order.ready_confirmed = False
             web_order.ready_confirmed_at = None
             web_order.ready_confirmed_by = None
+
+        # Аналогично для даты доставки. Окно доставки её подтверждение
+        # не сбрасывает.
+        if web_order.delivery_date != old_delivery:
+            web_order.delivery_date_confirmed = False
         source = 'manual'
 
     else:
@@ -5199,6 +5210,7 @@ def api_web_order_terms(request, order_id):
         'ready_confirmed_at',
         'ready_confirmed_by',
         'delivery_date',
+        'delivery_date_confirmed',
         'delivery_window_from',
         'delivery_window_to',
         'terms_source',
@@ -5245,6 +5257,7 @@ def api_web_order_terms(request, order_id):
         'confirmed': web_order.ready_confirmed,
         'ready_datetime': web_order.ready_datetime.isoformat() if web_order.ready_datetime else None,
         'delivery_date': web_order.delivery_date.isoformat() if web_order.delivery_date else None,
+        'delivery_date_confirmed': web_order.delivery_date_confirmed,
         'delivery_from': web_order.delivery_window_from,
         'delivery_to': web_order.delivery_window_to,
         'terms_source': web_order.terms_source,
