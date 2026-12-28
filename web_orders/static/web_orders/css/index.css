@@ -726,6 +726,61 @@
     border-color: #f0ad4e;
 }
 
+/* Файл, удалённый клиентом: весь блок приглушённо-серый, чтобы сразу
+   было видно, что макет неактуален. Ссылка и удаление остаются рабочими. */
+.web-orders-file--deleted {
+    background: #f1f3f4;
+    border-color: #d8dde0;
+    color: #8b9094;
+}
+
+.web-orders-file--deleted .web-orders-file-kind {
+    background: #b6bcc0;
+}
+
+.web-orders-file--deleted .web-orders-file-name,
+.web-orders-file--deleted .web-orders-file-note-author {
+    color: #8b9094;
+}
+
+.web-orders-file--deleted .web-orders-file-comment,
+.web-orders-file--deleted .web-orders-file-note-text {
+    color: #8b9094;
+}
+
+.web-orders-file--deleted .web-orders-file-note {
+    border-left-color: #d8dde0;
+}
+
+.web-orders-file--deleted .web-orders-file-internal {
+    color: #9da4a8;
+    border-color: #d8dde0;
+}
+
+.web-orders-file--deleted .web-orders-comment-input {
+    background: #f8f9f9;
+    border-color: #dfe3e5;
+    color: #7f8589;
+}
+
+.web-orders-file--deleted .web-orders-comment-btn {
+    border-color: #c5cbce;
+    color: #8b9094;
+}
+
+.web-orders-file--deleted .web-orders-comment-btn:hover {
+    background: #e4e7e9;
+    color: #5f666a;
+}
+
+.web-orders-file--deleted .web-orders-upload-visible-label {
+    color: #9da4a8;
+}
+
+.web-orders-file--deleted .web-orders-file-delete-btn {
+    color: #9da4a8;
+}
+
 .web-orders-file-head {
     display: flex;
     flex-wrap: wrap;

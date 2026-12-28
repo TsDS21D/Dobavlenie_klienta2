@@ -15,7 +15,7 @@
 {% endcomment %}
 <div class="web-orders-item-files">
     {% for f in item.files.all %}
-        <div class="web-orders-file{% if f.needs_manager_attention %} web-orders-file--attention{% endif %}">
+        <div class="web-orders-file{% if f.status == 'deleted' %} web-orders-file--deleted{% endif %}{% if f.needs_manager_attention %} web-orders-file--attention{% endif %}">
             <div class="web-orders-file-head">
                 <span class="web-orders-file-kind">{{ f.get_kind_display }}</span>
 
