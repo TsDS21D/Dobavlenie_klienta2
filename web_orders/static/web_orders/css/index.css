@@ -540,6 +540,24 @@
     color: #fff;
 }
 
+/* Кнопка подтверждения срока готовности — рядом с полем даты. */
+.web-orders-btn--confirm-ready {
+    background: var(--brand-green);
+    border-color: var(--brand-green);
+    color: #fff;
+    white-space: nowrap;
+}
+
+.web-orders-btn--confirm-ready:hover {
+    background: #0a6e51;
+    border-color: #0a6e51;
+}
+
+.web-orders-btn--confirm-ready:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
 /* Красная — отклонение (мягкий розовый фон, как модалка удаления). */
 .web-orders-btn--reject {
     background: #fdf1f1;
@@ -1875,6 +1893,24 @@
     width: 195px;
 }
 
+/* Неподтверждённая дата готовности — оранжевая, подтверждённая — зелёная. */
+.web-orders-terms-input--unconfirmed {
+    border-color: #e08a2b;
+    background: #fff7ed;
+    color: #8a4b0f;
+}
+
+.web-orders-terms-input--confirmed {
+    border-color: #0B8661;
+    background: #f5fbf8;
+    color: #0a6e51;
+}
+
+.web-orders-terms-input--unconfirmed:focus {
+    border-color: #e08a2b;
+    box-shadow: 0 0 0 3px rgba(224, 138, 43, 0.15);
+}
+
 .web-orders-terms-input--date {
     width: 145px;
 }
@@ -1887,44 +1923,6 @@
 
 .web-orders-terms-dash {
     margin: 0 2px;
-}
-
-/* ==================== СРОК ГОТОВНОСТИ В ЗАЯВКЕ ==================== */
-
-.web-orders-term-ready {
-    position: relative;
-    display: inline-block;
-    min-width: 130px;
-    padding: 2px 6px;
-    border: 1.5px solid transparent;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 0.9rem;
-    color: #333333;
-}
-
-/* Неподтверждённый срок — серая рамка. */
-.web-orders-term-ready--unconfirmed {
-    border: 1.5px solid #bdbdbd;
-    background: #fafafa;
-}
-
-.web-orders-term-ready-input {
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 5;
-    width: 185px;
-    height: 24px;
-    padding: 0 4px;
-    border: 1.5px solid #0B8661;
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: 0.82rem;
-    color: #333333;
-    background: #ffffff;
-    box-sizing: border-box;
 }
 
 /* Параметры товара под названием позиции заявки. */

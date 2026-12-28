@@ -1375,7 +1375,7 @@
 })();
 
 /* ============================================================================
-   СРОКИ ЗАЯВКИ: подтверждение кликом, пересчёт, ручное изменение
+   СРОКИ ЗАЯВКИ: подтверждение кнопкой, пересчёт, ручное изменение
    ============================================================================ */
 
 (function () {
@@ -1390,27 +1390,20 @@
         return match ? decodeURIComponent(match[2]) : '';
     }
 
-    function pad(n) {
-        return n < 10 ? '0' + n : '' + n;
-    }
-
-    function formatReady(iso) {
-        if (!iso) {
-            return '—';
-        }
-        var d = new Date(iso);
-        return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear()
-            + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-    }
-
     function applyResult(block, data) {
-        var readyBox = block.querySelector('.web-orders-term-ready');
-        if (readyBox) {
-            readyBox.textContent = formatReady(data.ready_datetime);
-            readyBox.dataset.ready = data.ready_datetime
+        var readyInput = block.querySelector('[data-terms-field="ready"]');
+        if (readyInput) {
+            readyInput.value = data.ready_datetime
                 ? data.ready_datetime.slice(0, 16)
                 : '';
-            readyBox.classList.toggle('web-orders-term-ready--unconfirmed', !data.confirmed);
+            readyInput.classList.toggle(
+                'web-orders-terms-input--unconfirmed',
+                !data.confirmed
+            );
+            readyInput.classList.toggle(
+                'web-orders-terms-input--confirmed',
+                !!data.confirmed
+            );
         }
 
         var delivery = block.querySelector('[data-terms-field="delivery"]');
@@ -1453,70 +1446,18 @@
     }
 
     function manualPayload(block) {
-        var readyBox = block.querySelector('.web-orders-term-ready');
+        var readyInput = block.querySelector('[data-terms-field="ready"]');
         var delivery = block.querySelector('[data-terms-field="delivery"]');
         var from = block.querySelector('[data-terms-field="from"]');
         var to = block.querySelector('[data-terms-field="to"]');
 
         return {
             action: 'manual',
-            ready_datetime: readyBox ? (readyBox.dataset.ready || '') : '',
+            ready_datetime: readyInput ? readyInput.value : '',
             delivery_date: delivery ? delivery.value : '',
             delivery_from: from ? from.value : '',
             delivery_to: to ? to.value : ''
         };
-    }
-
-    function editReady(block, box) {
-        if (box.querySelector('input')) {
-            return;
-        }
-
-        var input = document.createElement('input');
-        input.type = 'datetime-local';
-        input.className = 'web-orders-term-ready-input';
-        input.value = box.dataset.ready || '';
-
-        box.textContent = '';
-        box.appendChild(input);
-        input.focus();
-
-        var finished = false;
-
-        function finish(cancelled) {
-            if (finished) {
-                return;
-            }
-            finished = true;
-
-            if (cancelled) {
-                return;
-            }
-
-            var payload = manualPayload(block);
-            payload.ready_datetime = input.value;
-
-            send(block, payload).catch(function (error) {
-                window.alert(error.message);
-            });
-        }
-
-        input.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                input.blur();
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                finished = true;
-                var text = box.textContent;
-                box.textContent = text;
-                window.location.reload();
-            }
-        });
-
-        input.addEventListener('blur', function () {
-            finish(false);
-        });
     }
 
     document.addEventListener('click', function (event) {
@@ -1537,37 +1478,31 @@
             return;
         }
 
-        var readyBox = event.target.closest('.web-orders-term-ready');
-        if (!readyBox || readyBox.querySelector('input')) {
+        var confirmButton = event.target.closest('[data-terms-action="confirm"]');
+        if (confirmButton) {
+            var confirmBlock = confirmButton.closest('.web-orders-terms-block');
+            if (!confirmBlock) {
+                return;
+            }
+            var readyInput = confirmBlock.querySelector('[data-terms-field="ready"]');
+            var oldText = confirmButton.textContent;
+
+            confirmButton.disabled = true;
+            confirmButton.textContent = 'Подтверждение...';
+
+            send(confirmBlock, {
+                action: 'confirm',
+                ready_datetime: readyInput ? readyInput.value : ''
+            })
+                .catch(function (error) {
+                    window.alert(error.message);
+                })
+                .finally(function () {
+                    confirmButton.disabled = false;
+                    confirmButton.textContent = oldText;
+                });
             return;
         }
-
-        if (!readyBox.classList.contains('web-orders-term-ready--unconfirmed')) {
-            return;
-        }
-
-        var confirmedBlock = readyBox.closest('.web-orders-terms-block');
-        if (!confirmedBlock) {
-            return;
-        }
-
-        send(confirmedBlock, { action: 'confirm' }).catch(function (error) {
-            window.alert(error.message);
-        });
-    });
-
-    document.addEventListener('dblclick', function (event) {
-        var box = event.target.closest('.web-orders-term-ready');
-        if (!box) {
-            return;
-        }
-
-        var block = box.closest('.web-orders-terms-block');
-        if (!block) {
-            return;
-        }
-
-        editReady(block, box);
     });
 
     document.addEventListener('change', function (event) {
