@@ -146,6 +146,11 @@
     var refreshInFlight = 0;
     var pendingFocusOrderId = null;
 
+    // Сколько выполненных заявок уже загружено. Первая порция — 5,
+    // «Далее» добавляет по 10. Сервер получает это значение через
+    // ?completed_limit=… и отдаёт соответствующее количество карточек.
+    var completedDisplayLimit = 5;
+
     function focusOrderCard(orderId, shouldScroll) {
         if (!orderId) {
             return false;
@@ -193,7 +198,14 @@
     function refreshSection(openCardIds) {
         refreshInFlight += 1;
 
-        return fetch(window.location.pathname, {
+        // Если менеджер уже догрузил выполненные, сохраняем этот лимит
+        // при перерисовке после WebSocket-событий и действий с файлами.
+        var refreshUrl = window.location.pathname;
+        if (completedDisplayLimit > 5) {
+            refreshUrl += '?completed_limit=' + encodeURIComponent(completedDisplayLimit);
+        }
+
+        return fetch(refreshUrl, {
             method: 'GET',
             // Заголовок нужен, чтобы сервер (и прокси) точно не отдали
             // закэшированную копию страницы.
@@ -438,6 +450,44 @@
             // Без этого catch любая ошибка внутри осталась бы незамеченной.
             console.error(err);
             showToast('Не удалось выполнить действие', 'error');
+        });
+    });
+
+    /* ------------------------------------------------------------
+       «ДАЛЕЕ» В ГРУППЕ «ВЫПОЛНЕННЫЕ».
+       Сервер отдаёт 5 последних выполненных, а по клику на «Далее»
+       добавляет ещё 10. Страница перерисовывается тем же refreshSection,
+       поэтому открытые карточки не схлопываются.
+       ------------------------------------------------------------ */
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('.list-orders-load-more-btn');
+        if (!button || button.disabled) {
+            return;
+        }
+        if (!button.closest('#web-orders-group-completed')) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        var oldText = button.textContent;
+        button.disabled = true;
+        button.textContent = 'Загрузка...';
+
+        completedDisplayLimit += 10;
+
+        var openCardIds = Array.prototype.map.call(
+            document.querySelectorAll('.web-orders-card[open]'),
+            function (el) { return el.getAttribute('data-order-id'); }
+        );
+
+        refreshSection(openCardIds).catch(function (err) {
+            console.error(err);
+            completedDisplayLimit -= 10;
+            button.disabled = false;
+            button.textContent = oldText;
+            showToast('Ошибка загрузки выполненных заявок', 'error');
         });
     });
 

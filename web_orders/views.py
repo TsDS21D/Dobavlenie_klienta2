@@ -765,7 +765,8 @@ def list_web_orders(request):
 
     ЧТО ПОКАЗЫВАЕТ (первая версия):
         - заявки, сгруппированные по статусам (Новые → В работе →
-          Конвертированы → Отклонены → Ошибка);
+          Конвертированы → Отклонены → Ошибка), а внизу — «Выполненные»
+          (сконвертированные, у которых связанный заказ уже выдан);
         - внутри группы — карточки: в свёрнутом виде шапка, по клику
           раскрывается состав заявки.
 
@@ -778,28 +779,103 @@ def list_web_orders(request):
     # is_deleted=False — в проекте принято «мягкое удаление»: строки физически
     # не удаляются, а помечаются флагом (так же сделано в orders).
     #
-    # prefetch_related('items__files__comments') — ВАЖНО для производительности:
-    # без него позиции, файлы и комментарии каждой заявки подтягивались бы
-    # отдельными запросами к БД прямо в шаблоне. На 50 заявках это дало бы
-    # много лишних запросов вместо нескольких.
+    # Лёгкая выборка всех заявок: только поля, нужные для группировки.
+    # Позиции, файлы и комментарии подтягиваем позже и только для тех
+    # карточек, которые реально попадут на страницу (активные + первые N
+    # выполненных). Иначе архив «Выполненных» снова тянул бы всё в память.
     #
     # Порядок сортировки задан в Meta модели (ordering = ['-created_at']),
     # поэтому .order_by() здесь не нужен.
-    orders = WebOrder.objects.filter(is_deleted=False).prefetch_related(
-        'items__files__comments'
+    base_orders = list(
+        WebOrder.objects.filter(is_deleted=False).only(
+            'id',
+            'status',
+            'converted_order_id',
+        )
     )
 
-    # --- Шаг 2. Раскладываем заявки по статусам ---
+    # --- Шаг 1.1. Связка с заказами и лимит выполненных ---
+    # Выполненной считаем сконвертированную заявку, у которой связанный
+    # заказ переведён в статус «Выдан» (orders.Order.STATUS_COMPLETED).
+    # Такие заявки уезжают из «Конвертирована» в отдельный блок внизу.
+    # Связь обратная (Order.web_order → WebOrder), поэтому статусы заказов
+    # подтягиваем одним запросом, а не по одной заявке.
+    from orders.models import Order
+
+    linked_orders = {
+        linked.web_order_id: linked
+        for linked in Order.objects.filter(
+            web_order_id__in=[order.id for order in base_orders],
+            is_deleted=False,
+        ).only(
+            'web_order_id',
+            'status',
+            'completed_at',
+            'updated_at',
+            'created_at',
+        )
+    }
+
+    active_ids = []
+    completed_pairs = []
+    for base_order in base_orders:
+        linked_order = linked_orders.get(base_order.id)
+        if (
+            base_order.status == WebOrder.STATUS_CONVERTED
+            and linked_order is not None
+            and linked_order.status == Order.STATUS_COMPLETED
+        ):
+            completed_pairs.append((
+                base_order.id,
+                linked_order.completed_at
+                or linked_order.updated_at
+                or linked_order.created_at,
+            ))
+        else:
+            active_ids.append(base_order.id)
+
+    # Сначала самые свежие выполненные. Первая порция — 5, «Далее»
+    # добавляет по 10 (лимит приходит от JS при подгрузке и при
+    # перерисовке страницы после WebSocket-событий).
+    completed_pairs.sort(key=lambda pair: pair[1], reverse=True)
+    completed_total = len(completed_pairs)
+
+    try:
+        completed_limit = int(request.GET.get('completed_limit', 5))
+    except (TypeError, ValueError):
+        completed_limit = 5
+    if completed_limit < 5:
+        completed_limit = 5
+    if completed_limit > 1000:
+        completed_limit = 1000
+
+    completed_page_pairs = completed_pairs[:completed_limit]
+
+    active_orders = list(
+        WebOrder.objects.filter(id__in=active_ids).prefetch_related(
+            'items__files__comments'
+        )
+    )
+    completed_by_id = {
+        order.id: order
+        for order in WebOrder.objects.filter(
+            id__in=[order_id for order_id, _ in completed_page_pairs]
+        ).prefetch_related('items__files__comments')
+    }
+    completed_orders = [
+        completed_by_id[order_id]
+        for order_id, _ in completed_page_pairs
+        if order_id in completed_by_id
+    ]
+
+    # --- Шаг 2. Подготавливаем карточки и раскладываем по статусам ---
     # Шаблон Django не умеет фильтровать список по условию, а тег
     # {% regroup %} группирует только по уже отсортированному полю — нам же
     # нужен СВОЙ порядок статусов, не алфавитный. Поэтому группы собираем
-    # здесь.
-    #
-    # Здесь мы один раз проходим по queryset — это заодно выполняет запрос
-    # к БД (и подтягивает позиции благодаря prefetch_related). Дальше шаблон
-    # работает уже с обычными списками в памяти.
+    # здесь. Тяжёлые данные (позиции, файлы, комментарии, сайт-статусы)
+    # считаем только для показанных карточек.
     by_status = {}
-    for order in orders:
+    for order in active_orders + completed_orders:
         # Пока срок предварительный, пересчитываем его от текущего момента.
         # Подтверждённый менеджером срок helper не трогает; если макет уже
         # проверен и заказ оплачен — фиксирует актуальный срок.
@@ -846,6 +922,9 @@ def list_web_orders(request):
         # подсвечиваем оранжевой рамкой в карточке.
         _mark_client_file_attention(order)
 
+    # Активные заявки раскладываем по статусам. «Выполненные» уже
+    # отсортированы по дате выдачи и идут отдельной группой внизу.
+    for order in active_orders:
         by_status.setdefault(order.status, []).append(order)
 
     # --- Шаг 3. Готовые группы для шаблона ---
@@ -865,6 +944,16 @@ def list_web_orders(request):
         }
         for value, label in WebOrder.STATUS_CHOICES
     ]
+
+    # «Выполненные» — всегда в самом низу. В группе хранится общее
+    # количество (для счётчика и кнопки «Далее»), а cards — только
+    # загруженная страница.
+    groups.append({
+        'status': 'completed',
+        'label': 'Выполненные',
+        'orders': completed_orders,
+        'count': completed_total,
+    })
 
     context = {
         'groups': groups,

@@ -69,6 +69,7 @@
 .web-orders-chip--converted  { background: #eaf3f9; border-color: #d3ecfd; color: #2a6fc9; }
 .web-orders-chip--rejected   { background: #f9f9f9; border-color: #ececec; color: #888; }
 .web-orders-chip--error      { background: #fdf1f1; border-color: #f7d5d5; color: #c0392b; }
+.web-orders-chip--completed  { background: #f4f5f5; border-color: #e2e5e6; color: #7f8589; }
 
 /* ==================== ПУСТОЕ СОСТОЯНИЕ ==================== */
 
@@ -109,6 +110,16 @@
     padding: 0.05rem 0.45rem;
 }
 
+/* Выполненные — архивная группа: приглушаем и заголовок, и счётчик. */
+.web-orders-group--completed .web-orders-group-title {
+    color: #7f8589;
+}
+
+.web-orders-group--completed .web-orders-group-count {
+    color: #7f8589;
+    background: #eceeee;
+}
+
 .web-orders-cards {
     display: flex;
     flex-direction: column;
@@ -141,6 +152,7 @@
 .web-orders-card--converted  { background-color: #eaf3f9; border-color: #d3ecfd; }
 .web-orders-card--rejected   { background-color: #f9f9f9; border-color: #ececec; }
 .web-orders-card--error      { background-color: #fdf1f1; border-color: #f7d5d5; }
+.web-orders-card--completed  { background-color: #f3f4f4; border-color: #e0e3e4; }
 
 /* ==================== ШАПКА КАРТОЧКИ (SUMMARY) ==================== */
 

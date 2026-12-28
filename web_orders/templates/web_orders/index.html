@@ -12,6 +12,7 @@
      - шапка: заголовок и общее количество заявок;
      - чипы-счётчики по статусам;
      - группы по статусам (Новые → В работе → Конвертированы → Отклонены → Ошибка);
+       в самом низу — «Выполненные» (свернутые в архив по 5 последних);
      - внутри группы — карточки-аккордеоны на <details>/<summary>.
 
    ПОЧЕМУ <details>/<summary>, а не div + JS:
@@ -68,7 +69,7 @@
     {% comment %} groups уже отсортированы в нужном порядке в представлении. {% endcomment %}
     {% for group in groups %}
         {% if group.count %}
-            <div class="web-orders-group" id="web-orders-group-{{ group.status }}">
+            <div class="web-orders-group web-orders-group--{{ group.status }}" id="web-orders-group-{{ group.status }}">
 
                 <h3 class="web-orders-group-title">
                     {{ group.label }}
@@ -532,6 +533,12 @@
                         </details>
                     {% endfor %}
                 </div>
+
+                {% if group.status == 'completed' and group.orders|length < group.count %}
+                    <div class="list-orders-load-more-wrap">
+                        <button type="button" class="list-orders-load-more-btn">Далее</button>
+                    </div>
+                {% endif %}
             </div>
         {% endif %}
     {% endfor %}
