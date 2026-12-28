@@ -589,6 +589,8 @@
        работа.
 
        ЦВЕТА (приоритет сверху вниз):
+         оранжевый — есть оранжевые (клиентские) уведомления на странице.
+                     Глобус пульсирует, пока менеджер не закроет их все.
          синий   — есть непросмотренные заявки (статус «Новая»).
                    Показывается НЕЗАВИСИМО от связи: работа важнее техники.
          зелёный — непросмотренных нет, соединение есть;
@@ -630,11 +632,58 @@
         "15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'></path></svg>";
 
     var FAVICON_COLORS = {
+        client: '%23e08a2b',        // оранжевый — есть клиентские уведомления
+        clientPulse: '%23f6c37a',   // светло-оранжевый — фаза пульсации
         new: '%232a6fc9',           // синий  — есть непросмотренные заявки
         connected: '%230B8661',     // зелёный
         connecting: '%23999999',    // серый
         disconnected: '%23c0392b'   // красный
     };
+
+    var faviconPulseTimer = null;
+
+    function hasClientToasts() {
+        var container = document.getElementById('web-orders-bottom-toasts');
+        return !!(container && container.querySelector('.web-orders-bottom-toast--client'));
+    }
+
+    function setFaviconColor(colorKey) {
+        var link = document.getElementById('dynamic-favicon');
+        if (!link) {
+            return;
+        }
+
+        link.setAttribute(
+            'href',
+            GLOBE_SVG.replace(
+                'COLOR',
+                FAVICON_COLORS[colorKey] || FAVICON_COLORS.connecting
+            )
+        );
+    }
+
+    function startFaviconPulse() {
+        if (faviconPulseTimer) {
+            return;
+        }
+
+        var lightPhase = false;
+        setFaviconColor('client');
+
+        faviconPulseTimer = window.setInterval(function () {
+            lightPhase = !lightPhase;
+            setFaviconColor(lightPhase ? 'clientPulse' : 'client');
+        }, 700);
+    }
+
+    function stopFaviconPulse() {
+        if (!faviconPulseTimer) {
+            return;
+        }
+
+        window.clearInterval(faviconPulseTimer);
+        faviconPulseTimer = null;
+    }
 
     /**
      * Считает количество заявок в статусе «Новая» по текущей разметке.
@@ -664,10 +713,28 @@
     }
 
     /**
-     * Ставит иконке нужный цвет по приоритету: работа → связь.
-     * Вызывается при смене состояния сокета и после перерисовки списка.
+     * Ставит иконке нужный цвет по приоритету:
+     * клиентские уведомления → работа → связь.
+     * Вызывается при смене состояния сокета, после перерисовки списка
+     * и при добавлении/закрытии нижних уведомлений.
      */
     function updateFavicon() {
+        var link = document.getElementById('dynamic-favicon');
+        if (!link) {
+            // Страница открыта вне base.html — просто ничего не делаем.
+            stopFaviconPulse();
+            return;
+        }
+
+        if (hasClientToasts()) {
+            // Оранжевые уведомления с сайта ещё не закрыты — глобус
+            // оранжевый и пульсирует, показывая, что есть новое.
+            startFaviconPulse();
+            return;
+        }
+
+        stopFaviconPulse();
+
         var state;
 
         if (getNewOrdersCount() > 0) {
@@ -677,23 +744,14 @@
             state = wsState;
         }
 
-        var link = document.getElementById('dynamic-favicon');
-        if (!link) {
-            // Страница открыта вне base.html — просто ничего не делаем.
-            return;
-        }
-
-        link.setAttribute(
-            'href',
-            GLOBE_SVG.replace('COLOR', FAVICON_COLORS[state] || FAVICON_COLORS.connecting)
-        );
+        setFaviconColor(state);
     }
 
     /* ------------------------------------------------------------
        НИЖНЕЕ «ВИСЯЩЕЕ» УВЕДОМЛЕНИЕ О ЧУЖОМ ДЕЙСТВИИ.
 
        В отличие от showToast (верхний угол, исчезает сам), оно:
-         • живёт до закрытия крестиком или перезагрузки страницы;
+         • живёт до закрытия крестиком, кнопкой «Посмотреть» или перезагрузки;
          • содержит имя инициатора и кнопки «Обновить данные» / «Посмотреть».
 
        Текст собираем здесь, а не на сервере: сервер отдаёт факты
@@ -836,10 +894,7 @@
         closeBtn.textContent = '×';
         closeBtn.addEventListener('click', function (event) {
             event.stopPropagation();
-            if (toast.parentNode) {
-                toast.parentNode.removeChild(toast);
-                layoutBottomToasts();
-            }
+            removeBottomToast(toast);
         });
         toast.appendChild(closeBtn);
 
@@ -865,6 +920,7 @@
                     // Закрываем ВСЕ плашки: список перерисован по свежим данным,
                     // остальные уведомления описывают то же самое.
                     container.innerHTML = '';
+                    updateFavicon();
                 })
                 .catch(function (err) {
                     console.error(err);
@@ -882,6 +938,8 @@
         viewBtn.addEventListener('click', function (event) {
             event.stopPropagation();
             requestFocusOrder(orderId);
+            // Перешли к заказу — уведомление уже не нужно.
+            removeBottomToast(toast);
         });
         actions.appendChild(viewBtn);
 
@@ -906,6 +964,15 @@
         // Новая плашка — в начало контейнера, чтобы оказаться на виду.
         container.insertBefore(toast, container.firstChild);
         layoutBottomToasts();
+        updateFavicon();
+    }
+
+    function removeBottomToast(toast) {
+        if (toast && toast.parentNode) {
+            toast.parentNode.removeChild(toast);
+        }
+        layoutBottomToasts();
+        updateFavicon();
     }
 
     /* ------------------------------------------------------------
