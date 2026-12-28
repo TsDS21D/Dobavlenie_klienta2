@@ -1130,6 +1130,18 @@
     padding: 0.05rem 0.3rem;
 }
 
+.web-orders-file-status-deleted {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.web-orders-file-status-time {
+    margin-left: 0.35rem;
+    color: #999999;
+    font-size: 0.7rem;
+    white-space: nowrap;
+}
+
 .web-orders-file-approved-by {
     font-size: 0.7rem;
     color: #6d7d78;

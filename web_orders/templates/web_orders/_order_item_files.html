@@ -59,16 +59,21 @@
                         {% endfor %}
                     </select>
                 {% else %}
-                    <span class="web-orders-file-status-replaced">Заменён</span>
+                    <span class="web-orders-file-status-replaced{% if f.status == 'deleted' %} web-orders-file-status-deleted{% endif %}">
+                        {{ f.manager_status_label }}
+                        {% if f.status == 'deleted' and f.status_updated_at %}
+                            <span class="web-orders-file-status-time">· {{ f.status_updated_at|date:"d.m.Y H:i" }}</span>
+                        {% endif %}
+                    </span>
                 {% endif %}
 
                 {% if f.approved_by_label %}
                     <span class="web-orders-file-approved-by">{{ f.approved_by_label }}</span>
                 {% endif %}
 
-                {% comment %} Удаление активного файла. Удалённые
-                   и заменённые остаются в истории. {% endcomment %}
-                {% if f.is_active %}
+                {% comment %} Удаление: активный файл и файл, удалённый клиентом.
+                   Заменённые остаются в истории. {% endcomment %}
+                {% if f.is_active or f.status == 'deleted' %}
                     <button type="button"
                             class="web-orders-file-delete-btn"
                             data-file-id="{{ f.id }}"

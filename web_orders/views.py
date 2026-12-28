@@ -2223,6 +2223,9 @@ def api_delete_item_file(request, file_id):
     который клиент просил не хранить. Без удаления такие записи
     остаются в карточке навсегда.
 
+    Файл, который клиент уже удалил (status=deleted), менеджер может
+    удалить окончательно. Заменённые файлы остаются в истории.
+
     ВАЖНО: удаляем и физический файл — иначе диск будет забиваться
     «осиротевшими» макетами, на которые уже никто не ссылается.
     Ошибку удаления с диска не считаем фатальной: запись из базы
@@ -2230,10 +2233,10 @@ def api_delete_item_file(request, file_id):
     """
     file_obj = get_object_or_404(WebOrderItemFile, pk=file_id)
 
-    if not file_obj.is_active:
+    if not file_obj.is_active and file_obj.status != WebOrderItemFile.STATUS_DELETED:
         return JsonResponse({
             'success': False,
-            'error': 'Файл удалён или заменён — удалять его из истории нельзя',
+            'error': 'Файл заменён — удалять его из истории нельзя',
         }, status=409)
 
     # Сначала стираем файл из хранилища, потом саму запись.
