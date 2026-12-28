@@ -143,7 +143,56 @@
        источник истины один — Django-шаблон: что он отрисовал, то и
        показано. Плата — один лишний GET на редкое действие.
        ------------------------------------------------------------ */
+    var refreshInFlight = 0;
+    var pendingFocusOrderId = null;
+
+    function focusOrderCard(orderId, shouldScroll) {
+        if (!orderId) {
+            return false;
+        }
+
+        var card = document.querySelector(
+            '.web-orders-card[data-order-id="' + orderId + '"]'
+        );
+        if (!card) {
+            return false;
+        }
+
+        card.open = true;
+        card.classList.add('web-orders-card--focused');
+        window.setTimeout(function () {
+            card.classList.remove('web-orders-card--focused');
+        }, 2500);
+
+        if (shouldScroll) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        return true;
+    }
+
+    function requestFocusOrder(orderId) {
+        if (!orderId) {
+            return;
+        }
+
+        pendingFocusOrderId = orderId;
+
+        // Если страница прямо сейчас перерисовывается, дождёмся свежего
+        // DOM: иначе раскроем старую карточку, которую тут же заменят.
+        if (refreshInFlight === 0) {
+            if (focusOrderCard(orderId, true)) {
+                pendingFocusOrderId = null;
+            } else {
+                pendingFocusOrderId = null;
+                showToast('Заявка не найдена в списке', 'error');
+            }
+        }
+    }
+
     function refreshSection(openCardIds) {
+        refreshInFlight += 1;
+
         return fetch(window.location.pathname, {
             method: 'GET',
             // Заголовок нужен, чтобы сервер (и прокси) точно не отдали
@@ -163,6 +212,7 @@
                 // вернул страницу ошибки) — молча выходим: карточка
                 // останется на месте, пользователь ничего не потеряет.
                 if (!freshSection || !currentSection) {
+                    refreshInFlight -= 1;
                     return;
                 }
 
@@ -183,6 +233,22 @@
                 // После перерисовки количество «Новых» могло измениться —
                 // пересчитываем и обновляем иконку вкладки.
                 updateFavicon();
+
+                refreshInFlight -= 1;
+
+                // Если менеджер нажал «Посмотреть» во время перерисовки,
+                // раскрываем карточку уже в свежем DOM.
+                if (refreshInFlight === 0 && pendingFocusOrderId) {
+                    var focusOrderId = pendingFocusOrderId;
+                    pendingFocusOrderId = null;
+                    if (!focusOrderCard(focusOrderId, true)) {
+                        showToast('Заявка не найдена в списке', 'error');
+                    }
+                }
+            })
+            .catch(function (error) {
+                refreshInFlight -= 1;
+                throw error;
             });
     }
 
@@ -628,7 +694,7 @@
 
        В отличие от showToast (верхний угол, исчезает сам), оно:
          • живёт до закрытия крестиком или перезагрузки страницы;
-         • содержит имя инициатора и кнопку «Обновить данные».
+         • содержит имя инициатора и кнопки «Обновить данные» / «Посмотреть».
 
        Текст собираем здесь, а не на сервере: сервер отдаёт факты
        (событие, номер, имя, файл), а формулировки — дело интерфейса.
@@ -642,13 +708,24 @@
         }
 
         // Кто выполнил: имя менеджера из профиля Django, а если действие
-        // пришло с сайта — «Клиент» (макет) или «Сайт» (заявка).
+        // пришло с сайта — «Клиент».
+        var isClient = payload.client_action === true;
+
+        // Запасной вариант для страницы, которая уже открыта в старой
+        // вкладке: сервер мог ещё не успеть добавить поле client_action.
+        if (!isClient) {
+            isClient = payload.actor_username === 'Клиент'
+                || payload.event === 'created'
+                || (payload.event === 'file_added' && !payload.actor_username);
+        }
+
         var actor = payload.actor_username || '';
         if (!actor) {
-            actor = (payload.event === 'file_added') ? 'Клиент' : 'Сайт';
+            actor = isClient ? 'Клиент' : 'Сайт';
         }
 
         var number = payload.number || '';
+        var orderId = payload.web_order_id || '';
         var action = '';
         var kind = 'updated';
 
@@ -693,14 +770,41 @@
         }
 
         // Одинаковые уведомления не дублируем (бывает при переподключении сокета).
-        var key = [payload.event, number, payload.file_name || ''].join('|');
-        if (container.querySelector('[data-toast-key="' + key + '"]')) {
+        // event_id отличает новое действие от повторной доставки того же события.
+        var key = payload.event_id
+            || [payload.event, orderId || number, payload.file_name || ''].join('|');
+        var duplicate = Array.prototype.some.call(
+            container.querySelectorAll('.web-orders-bottom-toast'),
+            function (toastEl) {
+                return toastEl.getAttribute('data-toast-key') === key;
+            }
+        );
+        if (duplicate) {
             return;
         }
 
+        // Клиент снова что-то изменил в этом же заказе: все прежние
+        // уведомления по нему (и клиентские, и менеджерские) закрываем.
+        // Новое вставим первым — оно окажется выше всех остальных.
+        if (isClient && orderId) {
+            Array.prototype.slice.call(
+                container.querySelectorAll(
+                    '.web-orders-bottom-toast[data-order-id="' + orderId + '"]'
+                )
+            ).forEach(function (oldToast) {
+                if (oldToast.parentNode) {
+                    oldToast.parentNode.removeChild(oldToast);
+                }
+            });
+        }
+
         var toast = document.createElement('div');
-        toast.className = 'web-orders-bottom-toast web-orders-bottom-toast--' + kind;
+        toast.className = 'web-orders-bottom-toast web-orders-bottom-toast--' + kind
+            + (isClient ? ' web-orders-bottom-toast--client' : '');
         toast.setAttribute('data-toast-key', key);
+        if (orderId) {
+            toast.setAttribute('data-order-id', orderId);
+        }
 
         var actorSpan = document.createElement('span');
         actorSpan.className = 'web-orders-bottom-toast-actor';
@@ -739,7 +843,10 @@
         });
         toast.appendChild(closeBtn);
 
-        // Кнопка «Обновить данные».
+        // Кнопки действий: «Обновить данные» и «Посмотреть».
+        var actions = document.createElement('div');
+        actions.className = 'web-orders-bottom-toast-actions';
+
         var refreshBtn = document.createElement('button');
         refreshBtn.type = 'button';
         refreshBtn.className = 'web-orders-bottom-toast-refresh';
@@ -765,7 +872,20 @@
                     showToast('Не удалось обновить список', 'error');
                 });
         });
-        toast.appendChild(refreshBtn);
+        actions.appendChild(refreshBtn);
+
+        var viewBtn = document.createElement('button');
+        viewBtn.type = 'button';
+        viewBtn.className = 'web-orders-bottom-toast-view';
+        viewBtn.textContent = 'Посмотреть';
+        viewBtn.title = 'Открыть карточку заявки';
+        viewBtn.addEventListener('click', function (event) {
+            event.stopPropagation();
+            requestFocusOrder(orderId);
+        });
+        actions.appendChild(viewBtn);
+
+        toast.appendChild(actions);
 
         // Клик по плашке поднимает её над стопкой (как в /orders/).
         toast.addEventListener('click', function () {
@@ -791,7 +911,8 @@
     /* ------------------------------------------------------------
        Раскладка стопки: плашки накладываются друг на друга,
        каждая следующая сдвинута вниз на половину высоты предыдущей.
-       Кнопка «Обновить данные» видна только у самой свежей (первой в DOM).
+       Кнопка «Обновить данные» видна только у самой свежей (первой в DOM),
+       а «Посмотреть» — у каждой.
        ------------------------------------------------------------ */
     function layoutBottomToasts() {
         var container = document.getElementById('web-orders-bottom-toasts');

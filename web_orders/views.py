@@ -352,10 +352,18 @@ def _send_web_order_event(event_type, web_order, request, extra=None, actor_name
         payload = {
             'type': 'web_order_event',   # метод-обработчик в консьюмере
             'event': event_type,
+            # Уникальный идентификатор именно этого события. По нему
+            # интерфейс отличает повторную доставку от нового действия
+            # клиента в том же заказе (например, два одинаковых файла).
+            'event_id': uuid.uuid4().hex,
             'web_order_id': web_order.id,
             'number': web_order.moguta_order_number or '',
             'actor_tab_id': request.headers.get('X-Tab-Id', ''),
             'actor_username': actor_username,
+            # Действие пришло с сайта, а не от сотрудника ИС. Нужно, чтобы
+            # интерфейс мог выделить такие уведомления оранжевым и
+            # схлопывать их по номеру заявки.
+            'client_action': actor_name == 'Клиент',
         }
 
         # Дополнительные поля события (например, имя файла при загрузке
@@ -724,7 +732,7 @@ def api_receive_order(request):
     # Новая заявка с сайта должна появиться у менеджера без F5.
     # Если канальный слой недоступен — функция молча выйдет,
     # заявка к этому моменту уже сохранена.
-    _send_web_order_event('created', web_order, request)
+    _send_web_order_event('created', web_order, request, actor_name='Клиент')
 
     # --- Успех ---
     return JsonResponse({

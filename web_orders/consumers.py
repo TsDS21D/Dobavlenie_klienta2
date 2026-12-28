@@ -72,21 +72,24 @@ class WebOrdersConsumer(AsyncWebsocketConsumer):
 
         Поля события:
             event        — что произошло: created / updated / converted;
+            event_id     — уникальный ID события для отсева повторной доставки;
             web_order_id — ID заявки в ИС;
             number       — номер заказа с сайта (M-01060) для текста тоста;
             actor_tab_id — ID вкладки, инициировавшей действие. Клиент
                            сравнит его со своим и не будет показывать тост
-                           о собственном действии (как в /orders/).
+                           о собственном действии (как в /orders/);
+            client_action — событие пришло с сайта, а не от менеджера.
         """
         await self.send(text_data=json.dumps({
             'type': 'web_order_event',
             'event': event.get('event'),
+            'event_id': event.get('event_id', ''),
             'web_order_id': event.get('web_order_id'),
             'number': event.get('number', ''),
             'actor_tab_id': event.get('actor_tab_id', ''),
-            # Кто выполнил действие: имя менеджера из базы или пустая строка
-            # для действий сайта (тогда клиент подставит «Клиент» / «Сайт»).
+            # Кто выполнил действие: имя менеджера из базы или «Клиент».
             'actor_username': event.get('actor_username', ''),
+            'client_action': event.get('client_action', False),
             # Поля события «клиент приложил макет».
             'item_id': event.get('item_id'),
             'file_name': event.get('file_name', ''),

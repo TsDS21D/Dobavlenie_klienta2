@@ -129,6 +129,12 @@
     scroll-margin-top: 80px;
 }
 
+/* Карточка, к которой перешли по кнопке «Посмотреть» из уведомления. */
+.web-orders-card--focused {
+    outline: 2px solid #f0ad4e;
+    outline-offset: 2px;
+}
+
 /* Цветовые темы по статусу (мягче, чем у заказов). */
 .web-orders-card--new        { background-color: #f2f9f3; border-color: #cbe9cd; }
 .web-orders-card--processing { background-color: #faf4ed; border-color: #fdeacc; }
@@ -1334,6 +1340,8 @@
      • плашки лежат СТОПКОЙ, накладываясь друг на друга;
      • новая появляется спереди, старые «выглядывают» сверху;
      • кнопка «Обновить данные» есть только у самой свежей;
+     • кнопка «Посмотреть» есть у каждой плашки;
+     • клиентские действия выделены оранжевой гаммой;
      • клик по плашке поднимает её над остальными;
      • закрываются крестиком, обновлением данных или перезагрузкой страницы.
    ============================================================================ */
@@ -1391,11 +1399,20 @@
     color: #1a5fa8;
 }
 
-/* Новый макет от клиента — синяя (работа пришла, надо смотреть). */
+/* Файловое событие — синяя; клиентские действия перекрываются оранжевой
+   темой ниже. */
 .web-orders-bottom-toast--file {
     background: rgba(234, 243, 249, 0.96);
     border: 1px solid rgba(60, 120, 180, 0.35);
     color: #2a6fc9;
+}
+
+/* Клиентское действие с сайта — оранжевая гамма. Ставим после тем
+   событий, чтобы цвет не зависел от типа действия. */
+.web-orders-bottom-toast--client {
+    background: rgba(255, 243, 226, 0.97);
+    border: 1px solid rgba(224, 138, 43, 0.55);
+    color: #7a430c;
 }
 
 .web-orders-bottom-toast-actor {
@@ -1436,12 +1453,21 @@
     background: rgba(255, 255, 255, 0.6);
 }
 
-/* Кнопка «Обновить данные» — как на /orders/ (proschety-toast-refresh):
-   маленький чип с рамкой цветом текста, без системного вида кнопки. */
-.web-orders-bottom-toast-refresh {
-    display: block;
-    width: auto;
+/* Кнопки «Обновить данные» и «Посмотреть» — как на /orders/
+   (proschety-toast-refresh): маленькие чипы с рамкой цветом текста. */
+.web-orders-bottom-toast-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
     margin-top: 0.3rem;
+}
+
+.web-orders-bottom-toast-refresh,
+.web-orders-bottom-toast-view {
+    display: inline-block;
+    width: auto;
+    margin-top: 0;
     padding: 0.15rem 0.5rem;
     background: rgba(255, 255, 255, 0.6);
     border: 1px solid currentColor;
@@ -1456,14 +1482,21 @@
     transition: background 0.12s ease;
 }
 
-.web-orders-bottom-toast-refresh:hover {
+.web-orders-bottom-toast-refresh:hover,
+.web-orders-bottom-toast-view:hover {
     background: rgba(255, 255, 255, 0.95);
 }
 
-.web-orders-bottom-toast-refresh:disabled {
+.web-orders-bottom-toast-refresh:disabled,
+.web-orders-bottom-toast-view:disabled {
     opacity: 0.6;
     cursor: default;
     text-decoration: none;
+}
+
+/* «Обновить данные» показываем только у самой свежей плашки. */
+.web-orders-bottom-toast-refresh[hidden] {
+    display: none;
 }
 
 /* ============================================================================
