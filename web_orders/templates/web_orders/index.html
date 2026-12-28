@@ -30,6 +30,7 @@
 {% block title %}Заявки с сайта{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'orders/css/sections/list_orders.css' %}">
 <link rel="stylesheet" href="{% static 'web_orders/css/index.css' %}">
 {% endblock %}
 
@@ -152,227 +153,76 @@
                             {% comment %} ---------- РАСКРЫТАЯ ЧАСТЬ ---------- {% endcomment %}
                             <div class="web-orders-card-body">
 
-                                {% comment %} ===== ПОЗИЦИИ ===== {% endcomment %}
+                                {% comment %} ===== ИЗДЕЛИЯ И ТОВАРЫ =====
+                                   Состав в том же стиле, что на /orders/.
+                                   У изделий и товаров сохраняются их блоки макетов. {% endcomment %}
                                 <div class="web-orders-items">
-                                    <div class="web-orders-items-head">
-                                        <span class="web-orders-col-name">Товар</span>
-                                        <span class="web-orders-col-count">Кол-во</span>
-                                        <span class="web-orders-col-price">Цена</span>
-                                        <span class="web-orders-col-sum">Сумма</span>
-                                    </div>
-
-                                    {% for item in order.items.all %}
-                                        <div class="web-orders-item">
-                                            <span class="web-orders-col-name">
-                                                {{ item.name }}
-                                                {% comment %} Артикул: для калькуляторных позиций
-                                                   здесь будет PR-NN — по нему пойдёт
-                                                   связь с просчётом. {% endcomment %}
-                                                {% if item.code %}
-                                                    <span class="web-orders-item-code">{{ item.code }}</span>
-                                                {% endif %}
-                                                {% if item.properties %}
-                                                    <span class="web-orders-item-props">{{ item.properties|safe }}</span>
-                                                {% endif %}
-                                            </span>
-                                            <span class="web-orders-col-count">{{ item.count }}</span>
-                                            <span class="web-orders-col-price">{{ item.price|floatformat:2 }} ₽</span>
-                                            <span class="web-orders-col-sum">{{ item.total_price|floatformat:2 }} ₽</span>
-
-                                            {% comment %} Статус макета позиции. Ставится автоматически
-                                               при загрузке файла клиентом; менеджер может утвердить
-                                               макет или вернуть его на правку. {% endcomment %}
-                                            <div class="web-orders-item-status">
-                                                <span class="web-orders-item-status-label">Макет:</span>
-                                                <span class="web-orders-item-status-value web-orders-layout-status--{{ item.computed_layout_status }}">
-                                                    {{ item.computed_layout_manager_label }}
-                                                </span>
-                                            </div>
-
-                                            {% comment %} ===== ФАЙЛЫ МАКЕТОВ ЭТОЙ ПОЗИЦИИ =====
-                                            {% comment %} ===== ФАЙЛЫ МАКЕТОВ ЭТОЙ ПОЗИЦИИ =====
-                                               Макет относится к конкретному изделию/товару,
-                                               поэтому выводим его внутри строки позиции
-                                               на всю ширину (grid-column: 1 / -1).
-                                            {% endcomment %}
-                                                <div class="web-orders-item-files">
-                                                    {% for f in item.files.all %}
-                                                        <div class="web-orders-file">
-                                                            <div class="web-orders-file-head">
-                                                                <span class="web-orders-file-kind">{{ f.get_kind_display }}</span>
-
-                                                                {% comment %} Файл или ссылка: у файла выводим
-                                                                   ссылку на скачивание и размер, у ссылки —
-                                                                   саму ссылку. {% endcomment %}
-                                                                {% if f.file %}
-                                                                    <a class="web-orders-file-name"
-                                                                       href="{% url 'web_orders:api_download_item_file' f.id %}"
-                                                                       rel="noopener">
-                                                                        {{ f.display_name }}
-                                                                    </a>
-                                                                    <span class="web-orders-file-size">{{ f.display_size|filesizeformat }}</span>
-                                                                {% elif f.link_url %}
-                                                                    <a class="web-orders-file-name"
-                                                                       href="{{ f.link_url }}"
-                                                                       target="_blank"
-                                                                       rel="noopener">
-                                                                        ссылка на макет
-                                                                    </a>
-                                                                {% endif %}
-
-                                                                <span class="web-orders-file-author">{{ f.get_author_kind_display }}</span>
-
-                                                                {% if not f.is_client_visible %}
-                                                                    <span class="web-orders-file-internal" title="Клиент этот файл не видит">внутренний</span>
-                                                                {% endif %}
-
-                                                                <span class="web-orders-file-date">{{ f.created_at|date:"d.m.Y H:i" }}</span>
-
-                                                                {% if f.is_active %}
-                                                                    <select class="web-orders-file-status-select"
-                                                                            data-file-id="{{ f.id }}"
-                                                                            data-saved="{{ f.status }}"
-                                                                            title="Статус файла">
-                                                                        {% for status_code, status_label in f.manager_status_choices %}
-                                                                            <option value="{{ status_code }}"
-                                                                                    {% if f.status == status_code %}selected{% endif %}>
-                                                                                {{ status_label }}
-                                                                            </option>
-                                                                        {% endfor %}
-                                                                    </select>
-                                                                {% else %}
-                                                                    <span class="web-orders-file-status-replaced">Заменён</span>
-                                                                {% endif %}
-
-                                                                {% if f.approved_by_label %}
-                                                                    <span class="web-orders-file-approved-by">{{ f.approved_by_label }}</span>
-                                                                {% endif %}
-
-                                                                {% comment %} Удаление активного файла. Удалённые
-                                                                   и заменённые остаются в истории. {% endcomment %}
-                                                                {% if f.is_active %}
-                                                                    <button type="button"
-                                                                            class="web-orders-file-delete-btn"
-                                                                            data-file-id="{{ f.id }}"
-                                                                            title="Удалить файл">×</button>
-                                                                {% endif %}
-                                                            </div>
-
-                                                            {% if f.comment %}
-                                                                <div class="web-orders-file-comment">{{ f.comment }}</div>
-                                                            {% endif %}
-
-                                                            {% if f.is_active %}
-                                                                <div class="web-orders-file-replace-actions">
-                                                                    <button type="button"
-                                                                            class="web-orders-file-replace-open"
-                                                                            data-file-id="{{ f.id }}">Прислать правку</button>
-                                                                </div>
-                                                                <div class="web-orders-file-replace" hidden>
-                                                                    <input type="file" class="web-orders-replace-file">
-                                                                    <input type="text"
-                                                                           class="web-orders-replace-link"
-                                                                           placeholder="или ссылка на правку">
-                                                                    <input type="text"
-                                                                           class="web-orders-replace-comment"
-                                                                           placeholder="комментарий к правке">
-                                                                    <label class="web-orders-upload-visible-label"
-                                                                           title="Клиент увидит правку в личном кабинете">
-                                                                        <input type="checkbox" class="web-orders-replace-visible" checked>
-                                                                        клиенту
-                                                                    </label>
-                                                                    <button type="button"
-                                                                            class="web-orders-replace-submit"
-                                                                            data-file-id="{{ f.id }}">Отправить правку</button>
-                                                                    <button type="button"
-                                                                            class="web-orders-replace-cancel">Отмена</button>
-                                                                    <span class="web-orders-replace-status"></span>
-                                                                </div>
-                                                            {% endif %}
-
-                                                            {% comment %} Комментарии к файлу — диалог клиента
-                                                               и менеджера. Удалённые клиентом комментарии
-                                                               сохраняются в БД, но в интерфейсе скрыты. {% endcomment %}
-                                                            {% for c in f.comments.all %}
-                                                                {% if not c.is_deleted %}
-                                                                <div class="web-orders-file-note">
-                                                                    <span class="web-orders-file-note-author">{{ c.get_author_kind_display }}</span>
-                                                                    <span class="web-orders-file-note-date">{{ c.created_at|date:"d.m.Y H:i" }}</span>
-                                                                    {% if not c.is_client_visible %}<span class="web-orders-file-internal">внутренний</span>{% endif %}
-                                                                    <div class="web-orders-file-note-text">{{ c.text }}</div>
-                                                                </div>
-                                                                {% endif %}
-                                                            {% endfor %}
-
-                                                            {% comment %} Форма ответа на файл. Клиент увидит комментарий,
-                                                               если оставить галочку «клиенту». {% endcomment %}
-                                                            <div class="web-orders-file-reply">
-                                                                <input type="text"
-                                                                       class="web-orders-comment-input"
-                                                                       placeholder="Комментарий к файлу…"
-                                                                       maxlength="5000">
-
-                                                                <label class="web-orders-upload-visible-label"
-                                                                       title="Клиент увидит комментарий в личном кабинете">
-                                                                    <input type="checkbox" class="web-orders-comment-visible" checked>
-                                                                    клиенту
-                                                                </label>
-
-                                                                <button type="button"
-                                                                        class="web-orders-comment-btn"
-                                                                        data-file-id="{{ f.id }}">Ответить</button>
-
-                                                                <span class="web-orders-comment-status"></span>
-                                                            </div>
-                                                        </div>
-                                                    {% endfor %}
+                                    {% if order.display_products %}
+                                        <div class="list-orders-products-wrap">
+                                            <div class="list-orders-products-title">Изделия</div>
+                                            {% for entry in order.display_products %}
+                                                <div class="list-orders-product-item">
+                                                    <div class="list-orders-product-header-row">
+                                                        <span class="list-orders-product-number">{{ entry.number }}.</span>
+                                                        <span class="list-orders-product-title">
+                                                            {{ entry.title }}
+                                                            {% if entry.code %}<span class="web-orders-item-code">{{ entry.code }}</span>{% endif %}
+                                                        </span>
+                                                        <span style="color: #888; margin-right: 0.5rem; font-size: 0.85rem;">{{ entry.unit_price|floatformat:2 }} ₽</span>
+                                                        <span class="list-orders-product-circulation">{{ entry.quantity }} шт.</span>
+                                                        {% if entry.discount is not None %}
+                                                            <span class="list-orders-product-discount{% if entry.discount_class %} list-orders-product-discount--{{ entry.discount_class }}{% endif %}">
+                                                                скидка {{ entry.discount|floatformat:"-2" }}%
+                                                            </span>
+                                                        {% endif %}
+                                                        <span class="list-orders-product-price">{{ entry.total_price|floatformat:2 }} ₽</span>
+                                                    </div>
+                                                    {% if entry.properties %}
+                                                        <div class="web-orders-item-props">{{ entry.properties|safe }}</div>
+                                                    {% endif %}
+                                                    {% if entry.item %}
+                                                        {% include "web_orders/_order_item_files.html" with item=entry.item %}
+                                                    {% endif %}
                                                 </div>
-
-                                            {% comment %} ===== ЗАГРУЗКА ФАЙЛА МЕНЕДЖЕРОМ =====
-                                               Отправляется через XHR с прогрессом:
-                                               большие макеты (до 512 МБ) нельзя
-                                               грузить обычной формой — пользователь
-                                               не увидит, идёт загрузка или всё встало.
-                                            {% endcomment %}
-                                            <div class="web-orders-item-upload" data-item-id="{{ item.id }}">
-                                                <div class="web-orders-upload-row">
-                                                    <span class="web-orders-upload-kind-label">Новый макет</span>
-
-                                                    <input type="file" class="web-orders-upload-file" title="Файл">
-
-                                                    <input type="text"
-                                                           class="web-orders-upload-link"
-                                                           placeholder="или ссылка на макет"
-                                                           title="Ссылка вместо файла">
-
-                                                    <input type="text"
-                                                           class="web-orders-upload-comment"
-                                                           placeholder="комментарий"
-                                                           title="Комментарий к файлу">
-
-                                                    <label class="web-orders-upload-visible-label" title="Клиент увидит файл в личном кабинете">
-                                                        <input type="checkbox" class="web-orders-upload-visible" checked>
-                                                        клиенту
-                                                    </label>
-
-                                                    <button type="button" class="web-orders-upload-btn">Загрузить</button>
-                                                </div>
-
-                                                <div class="web-orders-upload-progress" hidden>
-                                                    <div class="web-orders-upload-bar"></div>
-                                                </div>
-
-                                                <div class="web-orders-upload-status"></div>
-                                            </div>
+                                            {% endfor %}
                                         </div>
-                                    {% empty %}
+                                    {% endif %}
+
+                                    {% if order.display_tovary %}
+                                        <div class="list-orders-tovary-wrap">
+                                            <div class="list-orders-tovary-title{% if not order.display_products %} list-orders-tovary-title--no-line{% endif %}">Товары</div>
+                                            {% for entry in order.display_tovary %}
+                                                <div class="list-orders-tovar-item web-orders-tovar-item">
+                                                    <span class="list-orders-tovar-number">{{ entry.number }}.</span>
+                                                    <span class="list-orders-tovar-name">
+                                                        {{ entry.name }}
+                                                        {% if entry.article %}<span class="list-orders-tovar-article">(арт. {{ entry.article }})</span>{% endif %}
+                                                    </span>
+                                                    <span class="list-orders-tovar-qty">{{ entry.quantity }} шт.</span>
+                                                    <span class="list-orders-tovar-price">{{ entry.price|floatformat:2 }} ₽</span>
+                                                    <span class="list-orders-tovar-discount{% if entry.discount_class %} list-orders-product-discount--{{ entry.discount_class }}{% endif %}">
+                                                        {% if entry.discount is not None %}скидка {{ entry.discount|floatformat:"-2" }}%{% endif %}
+                                                    </span>
+                                                    <span class="list-orders-tovar-total">{{ entry.total_price|floatformat:2 }} ₽</span>
+                                                </div>
+                                                {% if entry.properties %}
+                                                    <div class="web-orders-item-props">{{ entry.properties|safe }}</div>
+                                                {% endif %}
+                                                {% if entry.item %}
+                                                    {% include "web_orders/_order_item_files.html" with item=entry.item %}
+                                                {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+
+                                    {% if not order.display_products and not order.display_tovary %}
                                         {% comment %} Такое возможно, если позиции не сохранились
                                            при приёме заявки (например, пришёл пустой
                                            items). Заявка при этом цела. {% endcomment %}
                                         <div class="web-orders-item web-orders-item--empty">
                                             Позиции не сохранились — добавьте вручную.
                                         </div>
-                                    {% endfor %}
+                                    {% endif %}
                                 </div>
 
                                 {% comment %} ===== ДОСТАВКА И ОПЛАТА ===== {% endcomment %}

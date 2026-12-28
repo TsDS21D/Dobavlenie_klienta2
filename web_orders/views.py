@@ -31,6 +31,7 @@ from .models import (
     OrderNumberAllocation,
 )
 from .services import (
+    build_web_order_composition,
     client_can_approve_file,
     client_can_comment_file,
     client_can_delete_file,
@@ -771,6 +772,11 @@ def list_web_orders(request):
         # на заявку. Заявок в списке немного (это буфер, а не архив),
         # поэтому отдельная оптимизация не нужна.
         order.site_status_info = get_site_status_payload(order)
+
+        # Состав для карточки: изделия и товары в том же составе/стиле,
+        # что на /orders/. До конвертации группируем позиции заявки,
+        # после конвертации берём реальные изделия и товары заказа.
+        order.display_products, order.display_tovary = build_web_order_composition(order)
 
         by_status.setdefault(order.status, []).append(order)
 

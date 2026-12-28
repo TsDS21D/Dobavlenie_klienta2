@@ -1597,3 +1597,261 @@ def get_site_status_payload(web_order):
         # что-либо в доп. поля Moguta больше не нужно.
         'delivery_confirmed': bool(web_order.delivery_confirmed),
     }
+
+
+def _composition_text(value):
+    """Нормализованное название для сопоставления позиций заявки и заказа."""
+    return (value or '').strip().casefold()
+
+
+def _composition_item_map(linked_order, web_order, products, tovary):
+    """
+    Сопоставляет изделия и товары заказа с позициями заявки (WebOrderItem).
+
+    Нужно для сохранения блока работы с макетами под каждой позицией.
+    Основные источники соответствия:
+      1. SiteOrderLine — штатная связь после конвертации;
+      2. WebOrderItemFile.order_product / order_tovar — если строка сайта
+         не успела появиться у старого заказа;
+      3. запасное сопоставление по артикулу/названию для старых заказов,
+         конвертированных до появления SiteOrderLine.
+    """
+    items = list(web_order.items.all())
+    items_by_id = {item.pk: item for item in items}
+    mapping = {}
+
+    for line in SiteOrderLine.objects.filter(order=linked_order).select_related('web_order_item'):
+        item = line.web_order_item
+        if item is None:
+            continue
+        if line.product_id:
+            mapping[('product', line.product_id)] = item
+        elif line.order_tovar_id:
+            mapping[('tovar', line.order_tovar_id)] = item
+
+    product_ids = [product.pk for product in products]
+    tovar_ids = [tovar.pk for tovar in tovary]
+    if product_ids or tovar_ids:
+        file_filter = Q()
+        if product_ids:
+            file_filter |= Q(order_product_id__in=product_ids)
+        if tovar_ids:
+            file_filter |= Q(order_tovar_id__in=tovar_ids)
+
+        file_links = (
+            WebOrderItemFile.objects
+            .filter(file_filter, item__web_order=web_order)
+            .values_list('item_id', 'order_product_id', 'order_tovar_id')
+        )
+        for item_id, product_id, tovar_id in file_links:
+            item = items_by_id.get(item_id)
+            if item is None:
+                continue
+            if product_id and ('product', product_id) not in mapping:
+                mapping[('product', product_id)] = item
+            if tovar_id and ('tovar', tovar_id) not in mapping:
+                mapping[('tovar', tovar_id)] = item
+
+    # Старые заказы могли быть конвертированы до появления SiteOrderLine.
+    # Для них добираем соответствие по коду/названию, не занимая одну
+    # позицию заявки дважды.
+    used_item_ids = {item.pk for item in mapping.values() if item is not None}
+
+    def take_unused_item(predicate):
+        for item in items:
+            if item.pk in used_item_ids:
+                continue
+            if predicate(item):
+                used_item_ids.add(item.pk)
+                return item
+        return None
+
+    for product in products:
+        key = ('product', product.pk)
+        if key in mapping:
+            continue
+
+        code = ''
+        if product.source_proschet_id:
+            code = (product.source_proschet.number or '').strip()
+        item = None
+        if code:
+            item = take_unused_item(
+                lambda candidate, code=code: (candidate.code or '').strip() == code
+            )
+        if item is None:
+            title = _composition_text(product.title)
+            item = take_unused_item(
+                lambda candidate, title=title: _composition_text(candidate.name) == title
+            )
+        if item is not None:
+            mapping[key] = item
+
+    for tovar in tovary:
+        key = ('tovar', tovar.pk)
+        if key in mapping:
+            continue
+
+        article = (tovar.article or '').strip()
+        item = None
+        if article:
+            item = take_unused_item(
+                lambda candidate, article=article: (candidate.code or '').strip() == article
+            )
+        if item is None:
+            name = _composition_text(tovar.name)
+            item = take_unused_item(
+                lambda candidate, name=name: _composition_text(candidate.name) == name
+            )
+        if item is not None:
+            mapping[key] = item
+
+    return mapping
+
+
+def build_web_order_composition(web_order):
+    """
+    Готовит состав заявки для страницы /web-orders/.
+
+    Для сконвертированной заявки берём реальные изделия и товары связанного
+    заказа. Для новой — группируем позиции заявки: PR-просчёты в «Изделия»,
+    остальные в «Товары». Для изделий из просчёта берём тираж и название
+    просчёта, чтобы карточка выглядела как на /orders/ ещё до конвертации.
+    """
+    product_entries = []
+    tovar_entries = []
+    linked_order = None
+    if web_order.converted_order_id:
+        linked_order = (
+            Order.objects
+            .filter(pk=web_order.converted_order_id, is_deleted=False)
+            .select_related('client')
+            .first()
+        )
+
+    if linked_order is not None:
+        products = list(
+            linked_order.products
+            .filter(is_deleted=False)
+            .select_related('source_proschet')
+            .order_by('position', 'id')
+        )
+        tovary = list(
+            linked_order.tovary
+            .filter(is_deleted=False)
+            .exclude(name='Доставка')
+            .order_by('position', 'id')
+        )
+        item_map = _composition_item_map(linked_order, web_order, products, tovary)
+
+        for index, product in enumerate(products, 1):
+            item = item_map.get(('product', product.pk))
+            code = (item.code if item is not None else '') or ''
+            if not code and product.source_proschet_id:
+                code = (product.source_proschet.number or '').strip()
+
+            discount_class = ''
+            if product.frozen_discount is not None:
+                if linked_order.client_id and product.frozen_discount == linked_order.client.discount:
+                    discount_class = 'client'
+                else:
+                    discount_class = 'manual'
+
+            product_entries.append({
+                'kind': 'product',
+                'number': index,
+                'title': product.title,
+                'code': code,
+                'properties': product.properties,
+                'unit_price': product.unit_price,
+                'quantity': product.circulation,
+                'discount': product.frozen_discount,
+                'discount_class': discount_class,
+                'total_price': product.total_price,
+                'item': item,
+            })
+
+        for index, tovar in enumerate(tovary, len(products) + 1):
+            item = item_map.get(('tovar', tovar.pk))
+            tovar_entries.append({
+                'kind': 'tovar',
+                'number': index,
+                'name': tovar.name,
+                'article': tovar.article,
+                'properties': tovar.properties,
+                'price': tovar.price,
+                'quantity': tovar.quantity,
+                'discount': tovar.discount,
+                'discount_class': (
+                    'client'
+                    if tovar.discount_source == OrderTovar.DISCOUNT_SOURCE_CLIENT
+                    else 'manual'
+                ),
+                'total_price': tovar.total_price,
+                'item': item,
+            })
+
+        return product_entries, tovar_entries
+
+    # Новая заявка: реальных Product/OrderTovar ещё нет.
+    items = list(web_order.items.all())
+    pr_codes = {
+        (item.code or '').strip()
+        for item in items
+        if (item.code or '').upper().startswith('PR-')
+    }
+    proschetsy = {}
+    if pr_codes:
+        proschetsy = {
+            proschet.number: proschet
+            for proschet in Proschet.objects.filter(number__in=pr_codes, is_deleted=False)
+        }
+
+    new_products = []
+    new_tovary = []
+    for item in items:
+        code = (item.code or '').strip()
+        proschet = proschetsy.get(code) if code else None
+        if proschet is not None:
+            new_products.append((item, proschet))
+        else:
+            new_tovary.append(item)
+
+    for index, (item, proschet) in enumerate(new_products, 1):
+        quantity = proschet.circulation or item.count or 1
+        total = item.total_price
+        if total is None:
+            total = (item.price or Decimal('0.00')) * (item.count or 0)
+        unit_price = (total / quantity).quantize(Decimal('0.01')) if quantity else Decimal('0.00')
+        properties = item.properties or proschet.properties
+
+        product_entries.append({
+            'kind': 'product',
+            'number': index,
+            'title': proschet.title or item.name,
+            'code': code,
+            'properties': properties,
+            'unit_price': unit_price,
+            'quantity': quantity,
+            'discount': None,
+            'discount_class': '',
+            'total_price': total,
+            'item': item,
+        })
+
+    for index, item in enumerate(new_tovary, len(product_entries) + 1):
+        tovar_entries.append({
+            'kind': 'tovar',
+            'number': index,
+            'name': item.name,
+            'article': item.code,
+            'properties': item.properties,
+            'price': item.price,
+            'quantity': item.count,
+            'discount': None,
+            'discount_class': '',
+            'total_price': item.total_price,
+            'item': item,
+        })
+
+    return product_entries, tovar_entries

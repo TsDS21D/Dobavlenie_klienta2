@@ -1808,3 +1808,9 @@
     font-size: 0.78rem;
     line-height: 1.45;
 }
+
+/* На /web-orders/ в строке товара нет кнопки удаления: убираем её колонку
+   из сетки /orders/, чтобы не оставалось пустого места справа. */
+.web-orders-card .list-orders-tovar-item {
+    grid-template-columns: 26px 140px 58px 92px 92px 92px;
+}
