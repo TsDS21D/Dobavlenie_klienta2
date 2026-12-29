@@ -766,8 +766,8 @@ def list_web_orders(request):
     ЧТО ПОКАЗЫВАЕТ (первая версия):
         - заявки, сгруппированные по статусам (Новые → В работе →
           Конвертированы → Ошибка), а внизу — «Выполненные»
-          (сконвертированные, у которых связанный заказ уже выдан)
-          и «Отклонена»;
+          (сконвертированные, у которых связанный заказ в статусе
+          «Готов» или «Выдан») и «Отклонена»;
         - внутри группы — карточки: в свёрнутом виде шапка, по клику
           раскрывается состав заявки.
 
@@ -800,7 +800,8 @@ def list_web_orders(request):
 
     # --- Шаг 1.1. Связка с заказами и лимит выполненных ---
     # Выполненной считаем сконвертированную заявку, у которой связанный
-    # заказ переведён в статус «Выдан» (orders.Order.STATUS_COMPLETED).
+    # заказ в статусе «Готов» или «Выдан»
+    # (orders.Order.STATUS_READY / orders.Order.STATUS_COMPLETED).
     # Такие заявки уезжают из «Конвертирована» в отдельный блок внизу.
     # Связь обратная (Order.web_order → WebOrder), поэтому статусы заказов
     # подтягиваем одним запросом, а не по одной заявке.
@@ -828,7 +829,7 @@ def list_web_orders(request):
         if (
             base_order.status == WebOrder.STATUS_CONVERTED
             and linked_order is not None
-            and linked_order.status == Order.STATUS_COMPLETED
+            and linked_order.status in (Order.STATUS_READY, Order.STATUS_COMPLETED)
         ):
             completed_pairs.append((
                 base_order.id,
