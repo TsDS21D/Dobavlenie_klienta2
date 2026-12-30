@@ -1237,18 +1237,30 @@ def build_webcalc_title(calculator, payload):
     """
     Короткое название изделия: «Визитки 90×50 мм».
 
+    Если у калькулятора задан title_template, название собирается по нему:
+    {size} заменяется на размер изделия. Иначе используется старое поведение:
+    название калькулятора + размер в конец.
+
     Все остальные параметры (тираж, бумага, печать, ламинация и т.д.)
     передаются отдельными характеристиками товара.
     """
     components_in = payload.get('components') or []
     first_data = components_in[0] if components_in else {}
 
-    title_parts = [calculator.name]
-
+    size = ''
     w = first_data.get('width_mm')
     h = first_data.get('height_mm')
     if w and h:
-        title_parts.append(f'{int(round(float(w)))}×{int(round(float(h)))} мм')
+        size = f'{int(round(float(w)))}×{int(round(float(h)))} мм'
+
+    template = (getattr(calculator, 'title_template', '') or '').strip()
+    if template:
+        title = template.replace('{size}', size)
+        return ' '.join(title.split())[:200]
+
+    title_parts = [calculator.name]
+    if size:
+        title_parts.append(size)
 
     return ' '.join(title_parts)[:200]
 

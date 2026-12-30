@@ -238,6 +238,11 @@ class WebCalculatorAdmin(NestedModelAdmin):
             'fields': ('name', 'slug', 'product_type', 'item_shape', 'preview_style',
                        'comment', 'order', 'is_active'),
         }),
+        ('Название изделия', {
+            'fields': ('title_template',),
+            'description': 'Шаблон названия просчёта и товара из калькулятора. '
+                           '{size} заменяется на размер изделия; пусто — старое поведение.',
+        }),
         ('Линейка', {
             'fields': ('lineup', 'lineup_label'),
             'description': 'Калькуляторы с одинаковой меткой показываются друг другу '
