@@ -64,9 +64,9 @@
 }
 
 /* Цвет чипа по статусу — те же оттенки, что и у карточек ниже. */
-.web-orders-chip--new        { background: #f2f9f3; border-color: #cbe9cd; color: #0B8661; }
+.web-orders-chip--new        { background: #fdeacc; border-color: #fdeacc; color: #f57c00; }
 .web-orders-chip--processing { background: #faf4ed; border-color: #fdeacc; color: #a8700f; }
-.web-orders-chip--converted  { background: #eaf3f9; border-color: #d3ecfd; color: #2a6fc9; }
+.web-orders-chip--converted  { background: #cbe9cd; border-color: #cbe9cd; color: #388e3c; }
 .web-orders-chip--rejected   { background: #fdeeee; border-color: #f4d3d3; color: #b06460; }
 .web-orders-chip--error      { background: #fdf1f1; border-color: #f7d5d5; color: #c0392b; }
 .web-orders-chip--completed  { background: #f4f5f5; border-color: #e2e5e6; color: #7f8589; }
@@ -157,9 +157,9 @@
 }
 
 /* Цветовые темы по статусу (мягче, чем у заказов). */
-.web-orders-card--new        { background-color: #f2f9f3; border-color: #cbe9cd; }
+.web-orders-card--new        { background-color: #fdeacc; border-color: #fdeacc; }
 .web-orders-card--processing { background-color: #faf4ed; border-color: #fdeacc; }
-.web-orders-card--converted  { background-color: #eaf3f9; border-color: #d3ecfd; }
+.web-orders-card--converted  { background-color: #cbe9cd; border-color: #cbe9cd; }
 .web-orders-card--rejected   { background-color: #fdf2f2; border-color: #f3d6d6; }
 .web-orders-card--error      { background-color: #fdf1f1; border-color: #f7d5d5; }
 .web-orders-card--completed  { background-color: #f3f4f4; border-color: #e0e3e4; }
