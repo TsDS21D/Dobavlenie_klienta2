@@ -22,6 +22,11 @@
     gap: 1rem;
 }
 
+/* Отступы уже задаёт flex-контейнер .web-orders-page. */
+.web-orders-page .list-orders-search-wrap {
+    margin-bottom: 0;
+}
+
 /* ==================== ШАПКА СТРАНИЦЫ ==================== */
 
 .web-orders-header {
@@ -157,9 +162,9 @@
 }
 
 /* Цветовые темы по статусу (мягче, чем у заказов). */
-.web-orders-card--new        { background-color: #fdeacc; border-color: #fdeacc; }
+.web-orders-card--new        { background-color: #faf4ed; border-color: #fdeacc; }
 .web-orders-card--processing { background-color: #faf4ed; border-color: #fdeacc; }
-.web-orders-card--converted  { background-color: #cbe9cd; border-color: #cbe9cd; }
+.web-orders-card--converted  { background-color: #f2f9f3; border-color: #cbe9cd; }
 .web-orders-card--rejected   { background-color: #fdf2f2; border-color: #f3d6d6; }
 .web-orders-card--error      { background-color: #fdf1f1; border-color: #f7d5d5; }
 .web-orders-card--completed  { background-color: #f3f4f4; border-color: #e0e3e4; }

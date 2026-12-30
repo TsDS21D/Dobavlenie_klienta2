@@ -145,6 +145,9 @@
        ------------------------------------------------------------ */
     var refreshInFlight = 0;
     var pendingFocusOrderId = null;
+    // Текст в поле поиска. Нужен, чтобы не потерять его при перерисовке
+    // секции после WebSocket-события или действия с заявкой.
+    var webOrdersSearchQuery = '';
 
     // Сколько выполненных и отклонённых заявок уже загружено. Первая
     // порция каждой группы — 5, «Далее» добавляет по 10. Сервер получает
@@ -196,6 +199,51 @@
         }
     }
 
+    /* ------------------------------------------------------------
+       ПОИСК ПО ЗАЯВКАМ.
+
+       Фильтруем карточки на клиенте — так же, как общий поиск на
+       /orders/. Ищем по всему тексту карточки: номер, клиент, состав,
+       комментарии и т.д. Группы, в которых не осталось совпадений,
+       скрываем; если не найдено ничего — показываем сообщение.
+       ------------------------------------------------------------ */
+    function applyWebOrdersSearch() {
+        var input = document.getElementById('web-orders-search-input');
+        var query = input ? (input.value || '') : webOrdersSearchQuery;
+        query = query.trim().toLowerCase();
+
+        var cards = document.querySelectorAll('.web-orders-card');
+        var visibleCount = 0;
+
+        cards.forEach(function (card) {
+            var matches = !query
+                || card.textContent.toLowerCase().indexOf(query) !== -1;
+            card.style.display = matches ? '' : 'none';
+            if (matches) {
+                visibleCount++;
+            }
+        });
+
+        document.querySelectorAll('.web-orders-group').forEach(function (group) {
+            var groupCards = group.querySelectorAll('.web-orders-card');
+            if (!groupCards.length) {
+                return;
+            }
+            var hasVisible = false;
+            groupCards.forEach(function (card) {
+                if (card.style.display !== 'none') {
+                    hasVisible = true;
+                }
+            });
+            group.style.display = (query && !hasVisible) ? 'none' : '';
+        });
+
+        var noResults = document.getElementById('web-orders-no-results');
+        if (noResults) {
+            noResults.style.display = (query && visibleCount === 0) ? 'block' : 'none';
+        }
+    }
+
     function refreshSection(openCardIds) {
         refreshInFlight += 1;
 
@@ -228,6 +276,8 @@
 
                 var freshSection = freshDoc.querySelector('#web-orders-page');
                 var currentSection = document.querySelector('#web-orders-page');
+                var searchWasFocused = document.activeElement
+                    && document.activeElement.id === 'web-orders-search-input';
 
                 // Если разметка почему-то не совпала (например, сервер
                 // вернул страницу ошибки) — молча выходим: карточка
@@ -250,6 +300,17 @@
                         card.open = true;
                     }
                 });
+
+                // Поиск — часть секции, поэтому после подмены возвращаем
+                // введённый текст и снова применяем фильтр.
+                var freshSearchInput = freshSection.querySelector('#web-orders-search-input');
+                if (freshSearchInput) {
+                    freshSearchInput.value = webOrdersSearchQuery;
+                }
+                applyWebOrdersSearch();
+                if (searchWasFocused && freshSearchInput) {
+                    freshSearchInput.focus();
+                }
 
                 // После перерисовки количество «Новых» могло измениться —
                 // пересчитываем и обновляем иконку вкладки.
@@ -1196,6 +1257,16 @@
     // Отдаём функцию уведомлений наружу: её использует upload.js.
     // Стили и поведение те же, что у уведомлений от WebSocket.
     window.webOrdersToast = showToast;
+
+    // Поиск: событие делегировано на document, поэтому переживает
+    // перерисовку секции вместе с карточками.
+    document.addEventListener('input', function (event) {
+        if (!event.target || event.target.id !== 'web-orders-search-input') {
+            return;
+        }
+        webOrdersSearchQuery = event.target.value || '';
+        applyWebOrdersSearch();
+    });
 
     // ===== ССЫЛКА НА ОПЛАТУ: кнопка «Отправить» =====
     // Работает так же, как подтверждение доставки: после отправки кнопка

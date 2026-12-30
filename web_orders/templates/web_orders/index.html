@@ -36,12 +36,28 @@
 {% endblock %}
 
 {% block content %}
-<section class="web-orders-page" id="web-orders-page">
+<h1>
+    <img src="{% static 'orders/img/logo300.png' %}"
+         alt="Типография &quot;Буква А&quot;"
+         title="Типография &quot;Буква А&quot;"
+         width="130">
+    Заявки с сайта
+</h1>
+
+<section class="web-orders-page list-orders-section" id="web-orders-page">
 
     {% comment %} ==================== ШАПКА ==================== {% endcomment %}
     <div class="web-orders-header">
-        <h2 class="web-orders-title">Заявки с сайта</h2>
+        <h2 class="web-orders-title">Список заявок</h2>
         <div class="web-orders-total">Всего: {{ total_count }}</div>
+    </div>
+
+    {% comment %} ==================== ПОИСК ==================== {% endcomment %}
+    <div class="list-orders-search-wrap">
+        <input type="text"
+               class="list-orders-search"
+               id="web-orders-search-input"
+               placeholder="Общий поиск...">
     </div>
 
     {% comment %} ==================== ЧИПЫ-СЧЁТЧИКИ ПО СТАТУСАМ ==================== {% endcomment %}
@@ -557,6 +573,13 @@
             </div>
         {% endif %}
     {% endfor %}
+
+    <div class="list-orders-empty"
+         id="web-orders-no-results"
+         style="display: none;">
+        <p>Ничего не найдено</p>
+        <small>Попробуйте изменить поисковый запрос</small>
+    </div>
 
     {% comment %} ===== МОДАЛКА ПОДТВЕРЖДЕНИЯ УДАЛЕНИЯ ФАЙЛА =====
        Своя модалка вместо window.confirm: браузерное окно нельзя
